@@ -64,7 +64,10 @@ exports.getContainers = async (req, res) => {
   try {
     const [rows] = await db.query(`
       SELECT 
-        c.*, 
+        c.*,
+        -- Read-only estimate: uses the existing 24-hour overdue threshold as a provisional reference.
+        -- Does not write to containers or alter dispatch/return processing.
+        DATE_ADD(c.dispatch_time, INTERVAL 24 HOUR) AS expected_return_at,
         COUNT(comp.id) as component_count
       FROM containers c
       LEFT JOIN components comp ON c.set_id = comp.set_id
