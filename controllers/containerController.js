@@ -60,18 +60,161 @@ exports.assembleSet = async (req, res) => {
 
 
 // ── 2. GET ALL SETS (Only active ones) ──
+// Expected return is calculated from completed trips to the same destination.
+// Audit logs are component-level, so events are de-duplicated per set and scan cycle.
+const parseAuditDetails = (value) => {
+  if (!value) return {};
+  if (typeof value === 'object') return value;
+  try { return JSON.parse(value); } catch { return {}; }
+};
+
+const getCompletedTripAverages = async () => {
+  const [auditRows] = await db.query(`
+    SELECT action_type, details, created_at
+    FROM audit_logs
+    WHERE action_type IN ('DISPATCHED', 'RETURNED', 'DISASSEMBLED')
+    ORDER BY created_at ASC
+  `);
+
+  const eventsBySet = new Map();
+
+  for (const row of auditRows) {
+    const details = parseAuditDetails(row.details);
+    const setId = details.set_id;
+    if (!setId) continue;
+
+    let kind = null;
+    if (row.action_type === 'DISPATCHED') {
+      kind = 'dispatch';
+    } else if (row.action_type === 'RETURNED') {
+      kind = 'return';
+    } else if (
+      row.action_type === 'DISASSEMBLED' &&
+      typeof details.note === 'string' &&
+      details.note.toLowerCase().includes('auto-disassembled')
+    ) {
+      // Hub returns are sometimes recorded as auto-disassembly because the
+      // components are unlinked before a RETURNED audit event can be written.
+      kind = 'return';
+    }
+    if (!kind) continue;
+
+    const timestamp = new Date(row.created_at).getTime();
+    if (!Number.isFinite(timestamp)) continue;
+
+    if (!eventsBySet.has(String(setId))) eventsBySet.set(String(setId), []);
+    eventsBySet.get(String(setId)).push({
+      kind,
+      timestamp,
+      destinationId: Number(details.location_id)
+    });
+  }
+
+  const durationsByDestination = new Map();
+
+  for (const events of eventsBySet.values()) {
+    events.sort((a, b) => a.timestamp - b.timestamp);
+
+    // One scan writes one audit row per component. Collapse rows from the
+    // same set/action batch so a 25-component set counts as one trip.
+    const cycles = [];
+    for (const event of events) {
+      const previous = cycles[cycles.length - 1];
+      if (
+        previous &&
+        previous.kind === event.kind &&
+        event.timestamp - previous.timestamp <= 30000
+      ) {
+        continue;
+      }
+      cycles.push(event);
+    }
+
+    let pendingDispatch = null;
+    for (const event of cycles) {
+      if (event.kind === 'dispatch') {
+        pendingDispatch = event;
+      } else if (event.kind === 'return' && pendingDispatch) {
+        const durationHours = (event.timestamp - pendingDispatch.timestamp) / 3600000;
+        const destinationId = pendingDispatch.destinationId;
+
+        if (
+          durationHours > 0 &&
+          durationHours <= 2160 &&
+          Number.isFinite(destinationId) &&
+          destinationId > 0
+        ) {
+          if (!durationsByDestination.has(destinationId)) {
+            durationsByDestination.set(destinationId, []);
+          }
+          durationsByDestination.get(destinationId).push({
+            timestamp: event.timestamp,
+            durationHours
+          });
+        }
+        pendingDispatch = null;
+      }
+    }
+  }
+
+  // Use the latest 10 completed trips for each destination.
+  const averages = new Map();
+  for (const [destinationId, trips] of durationsByDestination.entries()) {
+    const recentTrips = trips
+      .sort((a, b) => a.timestamp - b.timestamp)
+      .slice(-10);
+    const averageHours =
+      recentTrips.reduce((sum, trip) => sum + trip.durationHours, 0) /
+      recentTrips.length;
+    averages.set(destinationId, averageHours);
+  }
+
+  return averages;
+};
+
 exports.getContainers = async (req, res) => {
   try {
     const [rows] = await db.query(`
-      SELECT 
-        c.*, 
+      SELECT
+        c.*,
         COUNT(comp.id) as component_count
       FROM containers c
       LEFT JOIN components comp ON c.set_id = comp.set_id
-      WHERE c.status != 'disassembled'  -- ✅ Hide archived sets
+      WHERE c.status != 'disassembled'
       GROUP BY c.id
       ORDER BY c.created_at DESC
     `);
+
+    const dispatchedRows = rows.filter(
+      row => row.status === 'dispatched' && row.dispatch_time
+    );
+
+    if (dispatchedRows.length > 0) {
+      const [locations] = await db.query(
+        'SELECT id, location_name FROM locations'
+      );
+      const knownLocationIds = new Set(locations.map(location => Number(location.id)));
+      const averages = await getCompletedTripAverages();
+
+      for (const row of dispatchedRows) {
+        const destinationId = Number(row.current_location_id);
+        const dispatchTimestamp = new Date(row.dispatch_time).getTime();
+        if (!Number.isFinite(dispatchTimestamp)) continue;
+
+        // Unknown/new destinations and destinations without completed history
+        // use the agreed 72-hour initial-trip fallback.
+        const learnedHours =
+          knownLocationIds.has(destinationId) && averages.has(destinationId)
+            ? averages.get(destinationId)
+            : 72;
+
+        row.expected_return = new Date(
+          dispatchTimestamp + learnedHours * 60 * 60 * 1000
+        ).toISOString();
+        row.expected_return_hours = Number(learnedHours.toFixed(2));
+      }
+    }
+
     res.json(rows);
   } catch (err) {
     res.status(500).json({ error: err.message });
