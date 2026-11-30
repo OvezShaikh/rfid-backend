@@ -186,7 +186,7 @@ exports.getContainers = async (req, res) => {
     `);
 
     const dispatchedRows = rows.filter(
-      row => row.status === 'dispatched' && row.dispatch_time
+      row => ['dispatched', 'received'].includes(row.status) && row.dispatch_time
     );
 
     if (dispatchedRows.length > 0) {
