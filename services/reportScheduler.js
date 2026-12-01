@@ -52,8 +52,12 @@ function startScheduler() {
   // Weekly: every Monday 06:00 IST
   cron.schedule('0 6 * * 1', () => runReport('week').catch(() => {}), { timezone: TZ });
 
-  // Monthly: 1st of month 06:00 IST
-  cron.schedule('0 6 1 * *', () => runReport('month').catch(() => {}), { timezone: TZ });
+  // Monthly: 1st of month 06:00 IST — reports on the PREVIOUS month
+  cron.schedule('0 6 1 * *', () => {
+    const previousMonth = new Date();
+    previousMonth.setMonth(previousMonth.getMonth() - 1);
+    runReport('month', previousMonth).catch(() => { });
+  }, { timezone: TZ });
 
   // Yearly: Jan 1st 06:00 IST — reports on the PREVIOUS year
   cron.schedule('0 6 1 1 *', () => {
