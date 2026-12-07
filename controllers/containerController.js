@@ -204,7 +204,12 @@ exports.getContainers = async (req, res) => {
     const [rows] = await db.query(`
       SELECT
         c.*,
-        COUNT(comp.id) as component_count
+        COUNT(CASE WHEN LOWER(TRIM(comp.type)) <> 'layer pad' THEN comp.id END) as component_count,
+        CASE c.vehicle_type
+          WHEN 'Motorcycle' THEN 2
+          WHEN 'Scooter' THEN 3
+          ELSE 0
+        END as layer_pad_count
       FROM containers c
       LEFT JOIN components comp ON c.set_id = comp.set_id
       WHERE c.status != 'disassembled'
@@ -254,13 +259,21 @@ exports.getContainerById = async (req, res) => {
     const [set] = await db.query('SELECT * FROM containers WHERE set_id = ?', [req.params.setId]);
     if (set.length === 0) return res.status(404).json({ error: 'Set not found' });
 
-    // THE FIX: Added rfid_tag_id to the SELECT statement
+    // Return only RFID-tracked components. Legacy Layer Pad rows, if any,
+    // are not part of the set's scan recipe or component count.
     const [components] = await db.query(
-      'SELECT id, asset_id, type, status, rfid_tag_id FROM components WHERE set_id = ?', 
+      "SELECT id, asset_id, type, status, rfid_tag_id FROM components WHERE set_id = ? AND LOWER(TRIM(type)) <> 'layer pad'",
       [req.params.setId]
     );
-    
-    res.json({ ...set[0], components });
+    const layerPadCount = set[0].vehicle_type === 'Motorcycle' ? 2 :
+      set[0].vehicle_type === 'Scooter' ? 3 : 0;
+
+    res.json({
+      ...set[0],
+      components,
+      component_count: components.length,
+      layer_pad_count: layerPadCount,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

@@ -1,10 +1,22 @@
 const db = require('../config/db');
 
-// Get rules for all vehicle types
+// Layer Pads are consumables and are counted virtually, not as RFID assets.
+const LAYER_PADS_PER = { Motorcycle: 2, Scooter: 3 };
+
+// Get rules for all vehicle types, including the automatic Layer Pad quantity.
 exports.getVehicleConfigs = async (req, res) => {
   try {
     const [rows] = await db.query('SELECT * FROM vehicle_configs');
-    res.json(rows);
+    const configs = rows.map(row => {
+      const automaticLayerPadCount = LAYER_PADS_PER[row.vehicle_type] || 0;
+      return {
+        ...row,
+        required_layer_pads: automaticLayerPadCount,
+        automatic_layer_pad_count: automaticLayerPadCount,
+        layer_pads_are_rfid_tracked: false,
+      };
+    });
+    res.json(configs);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

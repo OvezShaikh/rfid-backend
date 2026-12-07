@@ -217,7 +217,7 @@ exports.unifiedScan = async (req, res) => {
 
         const uniqueTags = [...new Set(scanned_rfid_tags)];
         const [components] = await conn.query(
-            'SELECT asset_id, rfid_tag_id, set_id, type, status FROM components WHERE rfid_tag_id IN (?)',
+            "SELECT asset_id, rfid_tag_id, set_id, type, status FROM components WHERE rfid_tag_id IN (?) AND LOWER(TRIM(type)) <> 'layer pad'",
             [uniqueTags]
         );
 
