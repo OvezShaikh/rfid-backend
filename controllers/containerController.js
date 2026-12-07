@@ -24,6 +24,33 @@ exports.assembleSet = async (req, res) => {
     const unavailable = assets.filter(a => a.status !== 'available');
     if (unavailable.length > 0) throw new Error(`Assets not available: ${unavailable.map(a => a.asset_id).join(', ')}`);
 
+    // Layer pads are non-RFID consumables: never include them in asset_ids.
+    const requiredByVehicle = {
+      Scooter: { Insert: 3, Pallet: 1, Sleeve: 1, Lid: 1, 'Layer Pad': 3 },
+      Motorcycle: { Insert: 2, Pallet: 1, Sleeve: 1, Lid: 1, 'Layer Pad': 2 }
+    };
+    const requirements = requiredByVehicle[vehicle_type];
+    if (!requirements) throw new Error('Invalid vehicle_type. Use Scooter or Motorcycle.');
+
+    const counts = assets.reduce((acc, asset) => {
+      acc[asset.type] = (acc[asset.type] || 0) + 1;
+      return acc;
+    }, {});
+    const unexpectedLayerPads = (counts['Layer Pad'] || 0) > 0;
+    if (unexpectedLayerPads) {
+      throw new Error('Layer pads are automatically counted and must not be provided as RFID assets.');
+    }
+
+    const missing = Object.entries(requirements)
+      .filter(([type, required]) => type !== 'Layer Pad' && (counts[type] || 0) !== required)
+      .map(([type, required]) => `${type}: required ${required}, received ${counts[type] || 0}`);
+    if (missing.length > 0) {
+      throw new Error(`Cannot assemble ${vehicle_type} container. ${missing.join('; ')}.`);
+    }
+
+    // Layer pads are counted virtually from vehicle_type; they are not stored
+    // in components and are not linked to the container.
+
     // Hardcoding location to 1 (Plant A) for now, or you can pass it in req.body
     const assemblyLocationId = req.body.location_id || 1; 
 
