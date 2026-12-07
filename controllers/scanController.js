@@ -322,7 +322,13 @@ exports.unifiedScan = async (req, res) => {
 
                     for (const setId of setIds) {
                         const expectedParts = dbCompMap[setId] || [];
-                        const missingParts = expectedParts.filter(c => !uniqueTags.includes(c.rfid_tag_id));
+
+                        // Layer pads are non-RFID consumables. Older sets may have
+                        // legacy Layer Pad component rows; never require them at dispatch.
+                        const trackedParts = expectedParts.filter(
+                            c => String(c.type || '').trim().toLowerCase() !== 'layer pad'
+                        );
+                        const missingParts = trackedParts.filter(c => !uniqueTags.includes(c.rfid_tag_id));
                         
                         if (missingParts.length > 0) {
                             const excId = 'EXC-' + Math.floor(1000 + Math.random() * 9000);
