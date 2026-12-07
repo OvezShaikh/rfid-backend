@@ -372,8 +372,11 @@ exports.unifiedScan = async (req, res) => {
                 return acc;
             }, {});
 
-            const forcedVehicle  = req.body.vehicle_type || null; 
+            const forcedVehicle  = req.body.vehicle_type || null;
             const INSERTS_PER    = { Motorcycle: 2, Scooter: 3 };
+
+            // Layer pads are non-RFID consumables. Count them virtually per set;
+            // never fetch, store, link, or track them in the components table.
             const LAYER_PADS_PER = { Motorcycle: 2, Scooter: 3 };
 
             const splitInserts = (n, forced) => {
@@ -408,31 +411,34 @@ exports.unifiedScan = async (req, res) => {
 
                 for (let i = 0; i < sizes.length; i++) {
                     const matchedVehicle = sizes[i] === 3 ? 'Scooter' : 'Motorcycle';
+
+                    // A set is complete only when all RFID-tracked components are present.
+                    // Layer pads are counted from vehicle configuration and are not physical
+                    // RFID/database records.
+                    const availableCounts = looseComponents.reduce((acc, comp) => {
+                        acc[comp.type] = (acc[comp.type] || 0) + 1;
+                        return acc;
+                    }, {});
+                    if (
+                        (availableCounts['Insert'] || 0) < sizes[i] ||
+                        (availableCounts['Pallet'] || 0) < 1 ||
+                        (availableCounts['Sleeve'] || 0) < 1 ||
+                        (availableCounts['Lid'] || 0) < 1
+                    ) {
+                        continue;
+                    }
+
                     const prefix = matchedVehicle === 'Scooter' ? 'FLC-S' : 'FLC-M';
                     const newSetId = `${prefix}-${Math.floor(1000 + Math.random() * 9000)}`;
-
                     const setComponents = [
                         ...take('Insert', sizes[i]),
                         ...take('Pallet', 1),
                         ...take('Sleeve', 1),
                         ...take('Lid', 1),
-                        ...take('Layer Pad', LAYER_PADS_PER[matchedVehicle]),
                     ];
                     const setAssetIds = setComponents.map(c => c.asset_id);
-
-                    const have = setComponents.reduce((a, c) => { a[c.type] = (a[c.type] || 0) + 1; return a; }, {});
-                    const missing = [];
-                    if (!have['Pallet']) missing.push('Pallet');
-                    if (!have['Sleeve']) missing.push('Sleeve');
-                    if (!have['Lid'])    missing.push('Lid');
-                    if (STRICT_CORE && missing.length) {
-                        throw new Error(`Cannot form ${matchedVehicle} set. Missing: ${missing.join(', ')}`);
-                    }
-                    const padsMissing = LAYER_PADS_PER[matchedVehicle] - (have['Layer Pad'] || 0);
-                    if (padsMissing > 0) missing.push(`Layer Pad x${padsMissing}`);
-
-                    const baseNote = `Auto-assembled by inserts (${matchedVehicle})`;
-                    const note = missing.length ? `${baseNote}. Missing: ${missing.join(', ')}` : baseNote;
+                    const virtualLayerPadCount = LAYER_PADS_PER[matchedVehicle];
+                    const note = `Auto-assembled by inserts (${matchedVehicle}); ${virtualLayerPadCount} layer pads counted automatically (not RFID-tracked)`;
 
                     await conn.query(
                         'INSERT INTO containers (set_id, vehicle_type, status, current_location_id, dispatch_time) VALUES (?, ?, "dispatched", ?, NOW())',
@@ -445,20 +451,6 @@ exports.unifiedScan = async (req, res) => {
 
                     const autoChallanNo = `DC-AUTO-${Date.now().toString().slice(-6)}-${i}`;
                     
-                    if (missing.length) {
-                        const excId = 'EXC-' + Math.floor(1000 + Math.random() * 9000);
-                        
-                        await conn.query(
-                            'INSERT INTO exceptions (exception_id, set_id, reason, status, owner_role) VALUES (?, ?, ?, ?, ?)',
-                            [excId, newSetId, `Set formed with missing parts: ${missing.join(', ')}`, 'open', 'supervisor']
-                        );
-
-                        await conn.query(
-                            'INSERT INTO audit_logs (action_type, entity_id, user_id, details) VALUES (?, ?, ?, ?)',
-                            ['INCOMPLETE_AUTO_ASSEMBLY', newSetId, operator_id, JSON.stringify({ message: `Set formed missing: ${missing.join(', ')}`, challan_no: autoChallanNo })]
-                        );
-                    }
-
                     // ✅ FIXED: Uses dynamic source_location_id and destination_location_id
                     const [challanResult] = await conn.query(
                         `INSERT INTO delivery_challans (challan_no, from_location_id, to_location_id, vehicle_no, driver_name, status) 
