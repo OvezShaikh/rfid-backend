@@ -237,6 +237,222 @@ exports.unifiedScan = async (req, res) => {
         let challanNo = null;
         let setsDispatched = [];
 
+        // Dispatch is handled as one atomic operation so every scanned item belongs
+        // to exactly one DC, whether it remains loose or is part of a set.
+        if (action === 'dispatch') {
+            const existingSetIds = [...setIds];
+
+            // A scanned set must be valid for dispatch. Never silently reinterpret
+            // an invalid set's components as loose stock.
+            if (existingSetIds.length > 0) {
+                const [validSets] = await conn.query(
+                    'SELECT set_id, vehicle_type FROM containers WHERE set_id IN (?) AND status = ?',
+                    [existingSetIds, 'assembled']
+                );
+                if (validSets.length !== existingSetIds.length) {
+                    const validIds = new Set(validSets.map(row => row.set_id));
+                    const invalidIds = existingSetIds.filter(id => !validIds.has(id));
+                    throw new Error(\`Cannot dispatch invalid or non-assembled set(s): \${invalidIds.join(', ')}. Check their container status first.\`);
+                }
+
+                const [allSetComponents] = await conn.query(
+                    'SELECT set_id, rfid_tag_id, type FROM components WHERE set_id IN (?)',
+                    [existingSetIds]
+                );
+                const componentMap = allSetComponents.reduce((map, row) => {
+                    (map[row.set_id] ||= []).push(row);
+                    return map;
+                }, {});
+                for (const setId of existingSetIds) {
+                    const tracked = (componentMap[setId] || []).filter(
+                        row => String(row.type || '').trim().toLowerCase() !== 'layer pad'
+                    );
+                    const missing = tracked.filter(row => !uniqueTags.includes(row.rfid_tag_id));
+                    if (missing.length) {
+                        const missingTypes = missing.map(row => row.type).join(', ');
+                        const excId = 'EXC-' + Math.floor(1000 + Math.random() * 9000);
+                        await conn.query(
+                            'INSERT INTO exceptions (exception_id, set_id, reason, status, owner_role) VALUES (?, ?, ?, ?, ?)',
+                            [excId, setId, \`Gate scan incomplete. Missing: \${missingTypes}\`, 'open', 'supervisor']
+                        );
+                        await conn.query(
+                            'INSERT INTO audit_logs (action_type, entity_id, user_id, details) VALUES (?, ?, ?, ?)',
+                            ['INCOMPLETE_DISPATCH', setId, operator_id, JSON.stringify({ message: \`Set missing: \${missingTypes}\`, exception_id: excId })]
+                        );
+                        throw new Error(\`Incomplete Set \${setId}. Missing: \${missingTypes}. Exception \${excId} generated.\`);
+                    }
+                }
+            }
+
+            const INSERTS_PER = { Motorcycle: 2, Scooter: 3 };
+            const LAYER_PADS_PER = { Motorcycle: 2, Scooter: 3 };
+            const forced = req.body.vehicle_type || forcedVehicle || null;
+            const insertCount = looseComponents.filter(comp => comp.type === 'Insert').length;
+            const sizes = [];
+            if (forced && INSERTS_PER[forced]) {
+                const required = INSERTS_PER[forced];
+                for (let remaining = insertCount; remaining >= required; remaining -= required) sizes.push(required);
+            } else {
+                let remaining = insertCount;
+                while (remaining >= 2) {
+                    if (remaining % 2 === 0) {
+                        sizes.push(2);
+                        remaining -= 2;
+                    } else {
+                        sizes.push(3);
+                        remaining -= 3;
+                    }
+                }
+            }
+
+            const takeLoose = (type, count) => {
+                const selected = [];
+                for (let index = 0; index < looseComponents.length && selected.length < count; index++) {
+                    if (looseComponents[index].type === type) {
+                        selected.push(looseComponents[index]);
+                        looseComponents.splice(index, 1);
+                        index--;
+                    }
+                }
+                return selected;
+            };
+
+            const newlyAssembledSetIds = [];
+            const newlyAssembledComponents = [];
+            for (const insertSize of sizes) {
+                const vehicleType = insertSize === 3 ? 'Scooter' : 'Motorcycle';
+                const counts = looseComponents.reduce((acc, comp) => {
+                    acc[comp.type] = (acc[comp.type] || 0) + 1;
+                    return acc;
+                }, {});
+                if ((counts.Insert || 0) < insertSize || (counts.Pallet || 0) < 1 ||
+                    (counts.Sleeve || 0) < 1 || (counts.Lid || 0) < 1) {
+                    continue;
+                }
+
+                let newSetId;
+                let attempts = 0;
+                do {
+                    newSetId = \`FLC-\${vehicleType === 'Scooter' ? 'S' : 'M'}-\${Math.floor(1000 + Math.random() * 9000)}\`;
+                    const [duplicate] = await conn.query('SELECT set_id FROM containers WHERE set_id = ?', [newSetId]);
+                    if (duplicate.length === 0) break;
+                    attempts++;
+                } while (attempts < 10);
+                if (attempts >= 10) throw new Error('Could not generate a unique set ID. Please retry the scan.');
+
+                const assembled = [
+                    ...takeLoose('Insert', insertSize),
+                    ...takeLoose('Pallet', 1),
+                    ...takeLoose('Sleeve', 1),
+                    ...takeLoose('Lid', 1),
+                ];
+                const assetIds = assembled.map(comp => comp.asset_id);
+                const layerPadCount = LAYER_PADS_PER[vehicleType];
+
+                await conn.query(
+                    'INSERT INTO containers (set_id, vehicle_type, status, current_location_id, dispatch_time) VALUES (?, ?, "dispatched", ?, NOW())',
+                    [newSetId, vehicleType, destination_location_id]
+                );
+                await conn.query(
+                    'UPDATE components SET set_id = ?, status = "in_use", current_location_id = ? WHERE asset_id IN (?)',
+                    [newSetId, destination_location_id, assetIds]
+                );
+
+                newlyAssembledSetIds.push(newSetId);
+                newlyAssembledComponents.push(...assembled.map(comp => ({ ...comp, set_id: newSetId })));
+                for (const comp of assembled) {
+                    await historyController.logHistory('ASSEMBLED', comp.asset_id, {
+                        set_id: newSetId,
+                        location_id: destination_location_id,
+                        note: \`Auto-assembled at dispatch using \${vehicleType} configuration; \${layerPadCount} separator(s) counted from vehicle configuration.\`
+                    }, conn);
+                }
+            }
+
+            // Existing sets + newly assembled sets share one challan header.
+            const allDispatchedSetIds = [...existingSetIds, ...newlyAssembledSetIds];
+            const looseAssetIds = looseComponents.map(comp => comp.asset_id);
+            const challanSuffix = \`\${Date.now().toString().slice(-6)}-\${Math.floor(100 + Math.random() * 900)}\`;
+            challanNo = \`DC-AUTO-\${challanSuffix}\`;
+
+            const [challanResult] = await conn.query(
+                \`INSERT INTO delivery_challans
+                 (challan_no, from_location_id, to_location_id, vehicle_no, driver_name, status)
+                 VALUES (?, ?, ?, ?, ?, 'dispatched')\`,
+                [challanNo, source_location_id, destination_location_id, vehicle_no, driver_name]
+            );
+            const challanId = challanResult.insertId;
+
+            if (allDispatchedSetIds.length > 0) {
+                await conn.query(
+                    'INSERT INTO challan_sets (challan_id, set_id) VALUES ?',
+                    [allDispatchedSetIds.map(id => [challanId, id])]
+                );
+                // Existing sets are moved now; newly assembled sets were created at destination.
+                if (existingSetIds.length > 0) {
+                    await conn.query(
+                        'UPDATE containers SET status = "dispatched", current_location_id = ?, dispatch_time = NOW() WHERE set_id IN (?)',
+                        [destination_location_id, existingSetIds]
+                    );
+                    await conn.query(
+                        'UPDATE components SET current_location_id = ? WHERE set_id IN (?)',
+                        [destination_location_id, existingSetIds]
+                    );
+                }
+            }
+
+            // Leftover loose items remain unassembled but are explicitly associated
+            // with this DC so they appear in its printed material totals.
+            if (looseAssetIds.length > 0) {
+                await conn.query(
+                    'INSERT INTO challan_loose_components (challan_id, asset_id) VALUES ?',
+                    [looseAssetIds.map(assetId => [challanId, assetId])]
+                );
+                await conn.query(
+                    'UPDATE components SET current_location_id = ?, status = "in_use" WHERE asset_id IN (?)',
+                    [destination_location_id, looseAssetIds]
+                );
+            }
+
+            const existingSetComponents = components.filter(comp => comp.set_id && existingSetIds.includes(comp.set_id));
+            for (const comp of existingSetComponents) {
+                await historyController.logHistory('DISPATCHED', comp.asset_id, {
+                    set_id: comp.set_id,
+                    challan_no: challanNo,
+                    location_id: destination_location_id,
+                    note: 'Dispatched with existing set'
+                }, conn);
+            }
+            for (const comp of newlyAssembledComponents) {
+                await historyController.logHistory('DISPATCHED', comp.asset_id, {
+                    set_id: comp.set_id,
+                    challan_no: challanNo,
+                    location_id: destination_location_id,
+                    note: 'Dispatched with newly assembled set'
+                }, conn);
+            }
+            for (const comp of looseComponents) {
+                await historyController.logHistory('DISPATCHED', comp.asset_id, {
+                    challan_no: challanNo,
+                    location_id: destination_location_id,
+                    note: 'Dispatched as loose component'
+                }, conn);
+            }
+
+            setsDispatched = allDispatchedSetIds;
+            await conn.commit();
+            return res.status(200).json({
+                success: true,
+                message: 'Dispatch scan processed and one delivery challan generated.',
+                challan_no: challanNo,
+                challan_id: challanId,
+                sets_count: allDispatchedSetIds.length,
+                loose_components_count: looseAssetIds.length,
+                sets_dispatched: setsDispatched
+            });
+        }
+
+
         // ── A. PROCESS SETS (Single or Bulk) ──
         if (setIds.length > 0) {
             let expectedStatuses = ['assembled'];
