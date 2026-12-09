@@ -265,7 +265,7 @@ exports.unifiedScan = async (req, res) => {
                 if (validSets.length !== existingSetIds.length) {
                     const validIds = new Set(validSets.map(row => row.set_id));
                     const invalidIds = existingSetIds.filter(id => !validIds.has(id));
-                    throw new Error(\`Cannot dispatch invalid or non-assembled set(s): \${invalidIds.join(', ')}. Check their container status first.\`);
+                    throw new Error(`Cannot dispatch invalid or non-assembled set(s): ${invalidIds.join(', ')}. Check their container status first.`);
                 }
 
                 const [allSetComponents] = await conn.query(
@@ -286,13 +286,13 @@ exports.unifiedScan = async (req, res) => {
                         const excId = 'EXC-' + Math.floor(1000 + Math.random() * 9000);
                         await conn.query(
                             'INSERT INTO exceptions (exception_id, set_id, reason, status, owner_role) VALUES (?, ?, ?, ?, ?)',
-                            [excId, setId, \`Gate scan incomplete. Missing: \${missingTypes}\`, 'open', 'supervisor']
+                            [excId, setId, `Gate scan incomplete. Missing: ${missingTypes}`, 'open', 'supervisor']
                         );
                         await conn.query(
                             'INSERT INTO audit_logs (action_type, entity_id, user_id, details) VALUES (?, ?, ?, ?)',
-                            ['INCOMPLETE_DISPATCH', setId, operator_id, JSON.stringify({ message: \`Set missing: \${missingTypes}\`, exception_id: excId })]
+                            ['INCOMPLETE_DISPATCH', setId, operator_id, JSON.stringify({ message: `Set missing: ${missingTypes}`, exception_id: excId })]
                         );
-                        throw new Error(\`Incomplete Set \${setId}. Missing: \${missingTypes}. Exception \${excId} generated.\`);
+                        throw new Error(`Incomplete Set ${setId}. Missing: ${missingTypes}. Exception ${excId} generated.`);
                     }
                 }
             }
@@ -346,7 +346,7 @@ exports.unifiedScan = async (req, res) => {
                 let newSetId;
                 let attempts = 0;
                 do {
-                    newSetId = \`FLC-\${vehicleType === 'Scooter' ? 'S' : 'M'}-\${Math.floor(1000 + Math.random() * 9000)}\`;
+                    newSetId = `FLC-${vehicleType === 'Scooter' ? 'S' : 'M'}-${Math.floor(1000 + Math.random() * 9000)}`;
                     const [duplicate] = await conn.query('SELECT set_id FROM containers WHERE set_id = ?', [newSetId]);
                     if (duplicate.length === 0) break;
                     attempts++;
@@ -377,7 +377,7 @@ exports.unifiedScan = async (req, res) => {
                     await historyController.logHistory('ASSEMBLED', comp.asset_id, {
                         set_id: newSetId,
                         location_id: destination_location_id,
-                        note: \`Auto-assembled at dispatch using \${vehicleType} configuration; \${layerPadCount} separator(s) counted from vehicle configuration.\`
+                        note: `Auto-assembled at dispatch using ${vehicleType} configuration; ${layerPadCount} separator(s) counted from vehicle configuration.`
                     }, conn);
                 }
             }
@@ -385,13 +385,13 @@ exports.unifiedScan = async (req, res) => {
             // Existing sets + newly assembled sets share one challan header.
             const allDispatchedSetIds = [...existingSetIds, ...newlyAssembledSetIds];
             const looseAssetIds = looseComponents.map(comp => comp.asset_id);
-            const challanSuffix = \`\${Date.now().toString().slice(-6)}-\${Math.floor(100 + Math.random() * 900)}\`;
-            challanNo = \`DC-AUTO-\${challanSuffix}\`;
+            const challanSuffix = `${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
+            challanNo = `DC-AUTO-${challanSuffix}`;
 
             const [challanResult] = await conn.query(
-                \`INSERT INTO delivery_challans
+                `INSERT INTO delivery_challans
                  (challan_no, from_location_id, to_location_id, vehicle_no, driver_name, status)
-                 VALUES (?, ?, ?, ?, ?, 'dispatched')\`,
+                 VALUES (?, ?, ?, ?, ?, 'dispatched')`,
                 [challanNo, source_location_id, destination_location_id, vehicle_no, driver_name]
             );
             const challanId = challanResult.insertId;
