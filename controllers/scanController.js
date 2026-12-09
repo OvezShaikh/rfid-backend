@@ -240,6 +240,19 @@ exports.unifiedScan = async (req, res) => {
         // Dispatch is handled as one atomic operation so every scanned item belongs
         // to exactly one DC, whether it remains loose or is part of a set.
         if (action === 'dispatch') {
+            if (components.length !== uniqueTags.length) {
+                const foundTags = new Set(components.map(comp => comp.rfid_tag_id));
+                const missingTags = uniqueTags.filter(tag => !foundTags.has(tag));
+                throw new Error(`Unregistered or unsupported scanned tag(s): ${missingTags.join(', ')}`);
+            }
+
+            const unavailableLoose = looseComponents.filter(
+                comp => String(comp.status || '').trim().toLowerCase() !== 'available'
+            );
+            if (unavailableLoose.length > 0) {
+                throw new Error(`Loose component(s) are not available for dispatch: ${unavailableLoose.map(comp => comp.asset_id).join(', ')}`);
+            }
+
             const existingSetIds = [...setIds];
 
             // A scanned set must be valid for dispatch. Never silently reinterpret
