@@ -41,7 +41,7 @@ async function notifyDcCreated({ challanNo, fromId, toId, vehicleNo, driverName,
       created_at:    new Date().toLocaleString('en-IN'),
     });
   } catch (err) {
-    // Never bubble up — email failure must not affect the DC
+    // Never bubble up — DC email failure must not affect the DC
     console.error('[email] dc_created failed:', err.message);
   }
 }
@@ -95,11 +95,10 @@ exports.createChallan = async (req, res) => {
 
     await conn.commit();
 
-    // ✅ Respond first — the caller gets an answer immediately
+    // Respond first — the caller gets an answer immediately
     res.status(201).json({ success: true, challan_id: challanId, challan_no: finalChallanNo });
 
-    // ✅ Fire the email trigger AFTER the response — pure fire-and-forget.
-    //    The helper's internal try/catch guarantees this never throws.
+    // Fire the email trigger AFTER the response — pure fire-and-forget.
     notifyDcCreated({
       challanNo:   finalChallanNo,
       fromId:      from_location_id,
@@ -137,7 +136,7 @@ exports.getAllChallans = async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 };
 
-// ── 3. GET SINGLE CHALLAN DETAILS ──  (unchanged)
+// ── 3. GET SINGLE CHALLAN DETAILS ──
 exports.getChallanById = async (req, res) => {
   try {
     const [header] = await db.query('SELECT * FROM delivery_challans WHERE id = ?', [req.params.id]);
@@ -190,11 +189,23 @@ exports.getChallanById = async (req, res) => {
       WHERE cs.challan_id = ?
     `, [req.params.id]);
 
+    // Small summary field for the print view; count only loose rows linked to this DC.
+    const [[looseCountRow]] = await db.query(
+      'SELECT COUNT(*) AS qty FROM challan_loose_components WHERE challan_id = ?',
+      [req.params.id]
+    );
+    const looseComponentsCount = Number(looseCountRow?.qty || 0);
+
     const separatorQty = Number(separatorRow?.qty || 0);
     if (separatorQty > 0) {
       components.push({ type: 'Layer Pad', qty: separatorQty });
     }
 
-    res.json({ ...header[0], sets, components });
+    res.json({
+      ...header[0],
+      sets,
+      components,
+      loose_components_count: looseComponentsCount,
+    });
   } catch (err) { res.status(500).json({ error: err.message }); }
 };
