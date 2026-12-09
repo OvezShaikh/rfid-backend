@@ -152,13 +152,48 @@ exports.getChallanById = async (req, res) => {
       GROUP BY cs.set_id
     `, [req.params.id]);
 
+    // Aggregate both set-linked and explicitly linked loose components.
+    // Layer pads/separators are virtual consumables, calculated from each set's
+    // vehicle configuration because they are not RFID-tracked component rows.
     const [components] = await db.query(`
-      SELECT comp.type, COUNT(*) as qty
-      FROM components comp
-      JOIN challan_sets cs ON comp.set_id = cs.set_id
+      SELECT item_totals.type, SUM(item_totals.qty) AS qty
+      FROM (
+        SELECT comp.type, COUNT(*) AS qty
+        FROM components comp
+        JOIN challan_sets cs ON comp.set_id = cs.set_id
+        WHERE cs.challan_id = ?
+          AND LOWER(TRIM(comp.type)) <> 'layer pad'
+        GROUP BY comp.type
+
+        UNION ALL
+
+        SELECT comp.type, COUNT(*) AS qty
+        FROM components comp
+        JOIN challan_loose_components clc ON clc.asset_id = comp.asset_id
+        WHERE clc.challan_id = ?
+          AND LOWER(TRIM(comp.type)) <> 'layer pad'
+        GROUP BY comp.type
+      ) item_totals
+      GROUP BY item_totals.type
+    `, [req.params.id, req.params.id]);
+
+    const [[separatorRow]] = await db.query(`
+      SELECT COALESCE(SUM(
+        CASE
+          WHEN LOWER(TRIM(c.vehicle_type)) = 'motorcycle' THEN 2
+          WHEN LOWER(TRIM(c.vehicle_type)) = 'scooter' THEN 3
+          ELSE 0
+        END
+      ), 0) AS qty
+      FROM challan_sets cs
+      JOIN containers c ON c.set_id = cs.set_id
       WHERE cs.challan_id = ?
-      GROUP BY comp.type
     `, [req.params.id]);
+
+    const separatorQty = Number(separatorRow?.qty || 0);
+    if (separatorQty > 0) {
+      components.push({ type: 'Layer Pad', qty: separatorQty });
+    }
 
     res.json({ ...header[0], sets, components });
   } catch (err) { res.status(500).json({ error: err.message }); }
