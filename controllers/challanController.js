@@ -41,7 +41,7 @@ async function notifyDcCreated({ challanNo, fromId, toId, vehicleNo, driverName,
       created_at:    new Date().toLocaleString('en-IN'),
     });
   } catch (err) {
-    // Never bubble up — DC email failure must not affect the DC
+    // Never bubble up — any failure is logged and swallowed.
     console.error('[email] dc_created failed:', err.message);
   }
 }
@@ -95,10 +95,11 @@ exports.createChallan = async (req, res) => {
 
     await conn.commit();
 
-    // Respond first — the caller gets an answer immediately
+    // ✅ Respond first — the caller gets an answer immediately
     res.status(201).json({ success: true, challan_id: challanId, challan_no: finalChallanNo });
 
-    // Fire the email trigger AFTER the response — pure fire-and-forget.
+    // ✅ Fire the email trigger AFTER the response — pure fire-and-forget.
+    //    The helper's internal try/catch guarantees this never throws.
     notifyDcCreated({
       challanNo:   finalChallanNo,
       fromId:      from_location_id,
@@ -136,7 +137,7 @@ exports.getAllChallans = async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 };
 
-// ── 3. GET SINGLE CHALLAN DETAILS ──
+// ── 3. GET SINGLE CHALLAN DETAILS ──  (unchanged)
 exports.getChallanById = async (req, res) => {
   try {
     const [header] = await db.query('SELECT * FROM delivery_challans WHERE id = ?', [req.params.id]);
