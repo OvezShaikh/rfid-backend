@@ -202,6 +202,47 @@ Automated by Unostar RFID Tracking Pool.`,
   },
 ];
 
+// ── Additive MIS report templates ────────────────────────────────────────
+for (const period of ['daily', 'week', 'month', 'year']) {
+  templates.push({
+    event_key: `mis_${period}`,
+    name: `MIS Report — ${period.charAt(0).toUpperCase() + period.slice(1)}`,
+    subject: `UnoTrace ${period.toUpperCase()} MIS Report — {{period_label}}`,
+    body_html: buildHtml({
+      accent: '#175CD3',
+      accentBg: '#EFF8FF',
+      accentBorder: '#B2DDFF',
+      badge: 'Management Report',
+      title: 'Management Information System Report',
+      subtitle: 'Operational summary from the Unostar RFID Tracking Pool.',
+      refLabel: 'Reporting Period',
+      refValue: '{{period_label}}',
+    }, [
+      { label: 'Delivery Challans', value: '{{total_challans}}' },
+      { label: 'Sets Dispatched', value: '{{total_sets}}' },
+      { label: 'Sets Returned', value: '{{returned_sets}}' },
+      { label: 'Outstanding Sets', value: '{{outstanding_sets}}' },
+      { label: 'Exceptions', value: '{{exceptions}}' },
+      { label: 'Overdue Challans', value: '{{overdue_challans}}' },
+      { label: 'Average Turnaround', value: '{{avg_turnaround_hours}} hours' },
+      { label: 'Attachment', value: 'Detailed MIS workbook (Excel)' },
+    ]),
+    body_text: `UnoTrace ${period.toUpperCase()} MIS Report
+
+Period: {{period_label}}
+Delivery Challans: {{total_challans}}
+Sets Dispatched: {{total_sets}}
+Sets Returned: {{returned_sets}}
+Outstanding Sets: {{outstanding_sets}}
+Exceptions: {{exceptions}}
+Overdue Challans: {{overdue_challans}}
+Average Turnaround: {{avg_turnaround_hours}} hours
+
+Detailed MIS workbook is attached.
+Automated by Unostar RFID Tracking Pool.`,
+  });
+}
+
 // ── Upsert ─────────────────────────────────────────────────────────────
 async function run() {
   for (const t of templates) {
