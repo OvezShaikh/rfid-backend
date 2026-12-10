@@ -17,7 +17,7 @@ exports.getDashboard = async (req, res) => {
 
     const [[dispatch]] = await db.query(`
       SELECT COUNT(DISTINCT dc.id) AS challans,
-             COUNT(DISTINCT cs.set_id) AS sets
+             COUNT(cs.set_id) AS sets
       FROM delivery_challans dc
       LEFT JOIN challan_sets cs ON cs.challan_id = dc.id
       WHERE dc.created_at BETWEEN ? AND ?
@@ -60,7 +60,7 @@ exports.getDashboard = async (req, res) => {
     const [dailyDispatch] = await db.query(`
       SELECT DATE(dc.created_at) AS day,
              COUNT(DISTINCT dc.id) AS challans,
-             COUNT(DISTINCT cs.set_id) AS sets
+             COUNT(cs.set_id) AS sets
       FROM delivery_challans dc
       LEFT JOIN challan_sets cs ON cs.challan_id = dc.id
       WHERE dc.created_at BETWEEN ? AND ?
@@ -71,7 +71,7 @@ exports.getDashboard = async (req, res) => {
     const [customerSummary] = await db.query(`
       SELECT COALESCE(dest.location_name, 'Unassigned') AS customer,
              COUNT(DISTINCT dc.id) AS challans,
-             COUNT(DISTINCT cs.set_id) AS sets
+             COUNT(cs.set_id) AS sets
       FROM delivery_challans dc
       LEFT JOIN locations dest ON dest.id = dc.to_location_id
       LEFT JOIN challan_sets cs ON cs.challan_id = dc.id
