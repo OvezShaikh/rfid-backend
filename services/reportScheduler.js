@@ -4,6 +4,7 @@ const fs = require('fs');
 const { aggregate } = require('./reportAggregator');
 const { renderReportPdf } = require('./reportPdf');
 const emailTrigger = require('./emailTrigger');
+const { runMisReport } = require('./misReportService');
 
 const TZ = 'Asia/Kolkata';
 const EVENT_KEY = {
@@ -66,6 +67,32 @@ function startScheduler() {
     runReport('year', prev).catch(() => {});
   }, { timezone: TZ });
 
+
+  // MIS emails are additive to the existing weekly/monthly/yearly report emails.
+  // They are sent only when the matching MIS template is active and recipients exist.
+  cron.schedule('30 6 * * *', () => {
+    const previousDay = new Date();
+    previousDay.setDate(previousDay.getDate() - 1);
+    runMisReport('daily', previousDay).catch((err) => console.error('[MIS] daily email failed:', err.message));
+  }, { timezone: TZ });
+
+  cron.schedule('30 6 * * 1', () => {
+    const previousWeek = new Date();
+    previousWeek.setDate(previousWeek.getDate() - 7);
+    runMisReport('week', previousWeek).catch((err) => console.error('[MIS] weekly email failed:', err.message));
+  }, { timezone: TZ });
+
+  cron.schedule('30 6 1 * *', () => {
+    const previousMonth = new Date();
+    previousMonth.setMonth(previousMonth.getMonth() - 1);
+    runMisReport('month', previousMonth).catch((err) => console.error('[MIS] monthly email failed:', err.message));
+  }, { timezone: TZ });
+
+  cron.schedule('30 6 1 1 *', () => {
+    const previousYear = new Date();
+    previousYear.setFullYear(previousYear.getFullYear() - 1);
+    runMisReport('year', previousYear).catch((err) => console.error('[MIS] yearly email failed:', err.message));
+  }, { timezone: TZ });
 
   console.log(`[report] scheduler started (TZ: ${TZ})`);
 }
