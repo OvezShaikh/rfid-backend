@@ -16,10 +16,10 @@ This is an additive MIS layer. It does not replace or change RFID scan, dispatch
 After the backend branch is deployed and the backend environment has its normal database/SMTP settings, run this once from the backend project directory:
 
 ```bash
-node scripts/seed-email-templates.js
+node scripts/seed-mis-email-templates.js
 ```
 
-This upserts the existing three RFID event templates plus four MIS templates (`mis_daily`, `mis_week`, `mis_month`, `mis_year`). It does not delete email groups or recipients.
+This inserts four MIS templates (`mis_daily`, `mis_week`, `mis_month`, `mis_year`) only when they do not already exist. It deliberately does not overwrite the existing RFID email templates, existing MIS template edits, email groups, or recipients.
 
 MIS scheduled emails use the existing active email groups and legacy configured recipients, just like the existing report emails. If no matching active template or recipients exist, the email trigger skips sending.
 
