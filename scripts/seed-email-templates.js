@@ -258,7 +258,7 @@ async function run() {
     );
     console.log(`✅ ${t.event_key}`);
   }
-  console.log('\nAll 3 templates upserted.');
+  console.log('\nAll email templates upserted.');
   process.exit(0);
 }
 
