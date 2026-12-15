@@ -77,16 +77,42 @@ function renderDispatchEmailPdf(data) {
 
     // Recipient and challan metadata block.
     const infoY = y;
-    const infoH = mm(43);
+    // Allow enough vertical room for the recipient address and the QR block,
+    // matching the frontend ChallanPrint address panel.
+    const infoH = mm(53);
     const splitX = left + width * 0.47;
     rect(left, infoY, width, infoH);
     line(splitX, infoY, splitX, infoY + infoH);
     doc.font('Helvetica-Bold').fontSize(7.5).text('To,', left + mm(2), infoY + mm(2));
     doc.font('Helvetica-Bold').fontSize(8.5)
       .text(val(data.to_name, 'Uno Minda Limited'), left + mm(2), infoY + mm(7), { width: splitX - left - mm(4) });
+
+    const recipientAddress = val(data.to_address, DEFAULT_TO_ADDRESS);
+    const recipientAddressX = left + mm(2);
+    const recipientAddressY = infoY + mm(13);
+    const recipientAddressWidth = splitX - left - mm(4);
     doc.font('Helvetica').fontSize(6.8)
-      .text(val(data.to_address, DEFAULT_TO_ADDRESS), left + mm(2), infoY + mm(13),
-        { width: splitX - left - mm(4), height: mm(25), lineGap: 1 });
+      .text(recipientAddress, recipientAddressX, recipientAddressY,
+        { width: recipientAddressWidth, lineGap: 1 });
+
+    // Match the frontend QR dimensions (64 CSS px ≈ 17 mm) and center it
+    // directly below the recipient address, inside the same address box.
+    if (data.acknowledgement_qr) {
+      const addressHeight = doc.heightOfString(recipientAddress, {
+        width: recipientAddressWidth,
+        lineGap: 1,
+      });
+      const qrBuffer = Buffer.from(data.acknowledgement_qr.split(',')[1], 'base64');
+      const qrSize = mm(17);
+      const qrX = left + ((splitX - left) - qrSize) / 2;
+      const qrY = recipientAddressY + addressHeight + mm(2);
+      doc.image(qrBuffer, qrX, qrY, { width: qrSize, height: qrSize });
+      doc.font('Helvetica-Bold').fontSize(5.8).fillColor(black)
+        .text('SCAN TO VIEW / ACKNOWLEDGE', left + mm(1), qrY + qrSize + mm(0.7), {
+          width: splitX - left - mm(2),
+          align: 'center',
+        });
+    }
 
     const details = [
       ['Challan No. :', val(data.challan_no)],
@@ -173,17 +199,6 @@ function renderDispatchEmailPdf(data) {
           });
       });
     });
-
-    // The QR is placed in the unused lower-right area of the material table.
-    if (data.acknowledgement_qr) {
-      const qrBuffer = Buffer.from(data.acknowledgement_qr.split(',')[1], 'base64');
-      const qrSize = mm(20);
-      doc.image(qrBuffer, right - qrSize - mm(2), tableBottom - qrSize - mm(2), {
-        width: qrSize, height: qrSize,
-      });
-      doc.font('Helvetica').fontSize(5.5).fillColor(black)
-        .text('Scan to acknowledge DC', right - mm(35), tableBottom - mm(7), { width: mm(33), align: 'center' });
-    }
 
     // Footer split and signature area.
     rect(left, footerY, width, footerH);
