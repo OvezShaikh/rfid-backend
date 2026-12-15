@@ -3,6 +3,7 @@ const path = require('path');
 const PDFDocument = require('pdfkit');
 const db = require('../config/db');
 const emailTrigger = require('./emailTrigger');
+const { renderDispatchEmailPdf } = require('./dispatchEmailPdf');
 
 const mm = (value) => (value * 72) / 25.4;
 const LOGO_PATH = path.join(__dirname, '..', 'assets', 'unostar-logo.png');
@@ -273,7 +274,10 @@ async function generateChallanPdf(challanId) {
 }
 
 async function sendDcCreatedEmail({ challanId, challanNo, toId, vehicleNo, driverName }) {
-  const { data, filename, content } = await generateChallanPdf(challanId);
+  const data = await getChallanDataById(challanId);
+  const content = await renderDispatchEmailPdf(data);
+  const safeNumber = String(data.challan_no || ('DC-' + challanId)).replace(/[^a-zA-Z0-9_-]/g, '_');
+  const filename = safeNumber + '.pdf';
   const itemCount = (data.components || []).reduce((total, component) => total + Number(component.qty || 0), 0);
   const result = await emailTrigger.trigger('dc_created', {
     location_id: toId || data.to_location_id,
