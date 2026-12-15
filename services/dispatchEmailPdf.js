@@ -174,6 +174,17 @@ function renderDispatchEmailPdf(data) {
       });
     });
 
+    // The QR is placed in the unused lower-right area of the material table.
+    if (data.acknowledgement_qr) {
+      const qrBuffer = Buffer.from(data.acknowledgement_qr.split(',')[1], 'base64');
+      const qrSize = mm(20);
+      doc.image(qrBuffer, right - qrSize - mm(2), tableBottom - qrSize - mm(2), {
+        width: qrSize, height: qrSize,
+      });
+      doc.font('Helvetica').fontSize(5.5).fillColor(black)
+        .text('Scan to acknowledge DC', right - mm(35), tableBottom - mm(7), { width: mm(33), align: 'center' });
+    }
+
     // Footer split and signature area.
     rect(left, footerY, width, footerH);
     const mid = left + width / 2;
