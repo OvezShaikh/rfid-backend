@@ -148,38 +148,58 @@ exports.returnScan = async (req, res) => {
 
         const originLocationId = set.current_location_id;
 
-        // 1. Update container status to returned
+        // Snapshot membership before any unlinking. Once set_id is cleared these
+        // rows can no longer be queried by this container ID.
+        const [setComponents] = await conn.query(
+            'SELECT asset_id, set_id FROM components WHERE set_id = ?',
+            [set_id]
+        );
+        if (setComponents.length === 0) {
+            throw new Error(`No components are currently linked to set ${set_id}.`);
+        }
+
+        const [locationRows] = await conn.query(
+            'SELECT location_name, is_disassembly_hub FROM locations WHERE id = ?',
+            [return_location_id]
+        );
+        if (locationRows.length === 0) {
+            throw new Error(`Return location ${return_location_id} was not found.`);
+        }
+        const returnLocation = locationRows[0];
+        const isDisassemblyHub = Number(returnLocation.is_disassembly_hub) === 1;
+
+        // Update the container's return state and confirmed return location.
         await conn.query(
-            'UPDATE containers SET status = "returned", returned_at = NOW(), current_location_id = ? WHERE set_id = ?', 
+            'UPDATE containers SET status = "returned", returned_at = NOW(), current_location_id = ? WHERE set_id = ?',
             [return_location_id, set_id]
         );
-        
-        // 2. THE AUTOMATION: Check if returning to Supa Warehouse (ID 1)
-        if (return_location_id === 1) {
-            // Auto-Disassemble: Unlink components and make them available
-            await conn.query(
-                'UPDATE components SET current_location_id = ?, set_id = NULL, status = "available" WHERE set_id = ?', 
-                [return_location_id, set_id]
-            );
-            // Log Auto-Disassembly
-            const [components] = await conn.query('SELECT asset_id FROM components WHERE set_id = ?', [set_id]);
-            for (const comp of components) {
-                await historyController.logHistory('DISASSEMBLED', comp.asset_id, { 
-                    set_id: set_id,
+
+        if (isDisassemblyHub) {
+            // Log against the saved membership before releasing the components.
+            for (const comp of setComponents) {
+                await historyController.logHistory('DISASSEMBLED', comp.asset_id, {
+                    set_id,
                     location_id: return_location_id,
-                    note: 'Auto-disassembled at Supa Warehouse'
+                    note: `Auto-disassembled at ${returnLocation.location_name}`
                 }, conn);
             }
+
+            await conn.query(
+                'UPDATE components SET current_location_id = ?, set_id = NULL, status = "available" WHERE set_id = ?',
+                [return_location_id, set_id]
+            );
         } else {
-            // If returning to a non-warehouse location, just move them
-            await conn.query('UPDATE components SET current_location_id = ? WHERE set_id = ?', [return_location_id, set_id]);
+            // Non-hub returns remain assembled and linked to their container.
+            await conn.query(
+                'UPDATE components SET current_location_id = ? WHERE set_id = ?',
+                [return_location_id, set_id]
+            );
         }
-        
-        // Log Return history for the set itself
-        const [components] = await conn.query('SELECT asset_id FROM components WHERE set_id = ?', [set_id]);
-        for (const comp of components) {
-            await historyController.logHistory('RETURNED', comp.asset_id, { 
-                set_id,
+
+        // Always record RETURNED using the pre-update membership snapshot.
+        for (const comp of setComponents) {
+            await historyController.logHistory('RETURNED', comp.asset_id, {
+                set_id: comp.set_id,
                 moved_from_location_id: originLocationId,
                 location_id: return_location_id
             }, conn);
@@ -818,51 +838,75 @@ exports.bulkReturn = async (req, res) => {
         await conn.beginTransaction();
         
         const uniqueTags = [...new Set(scanned_rfid_tags)];
-        const [components] = await conn.query('SELECT set_id FROM components WHERE rfid_tag_id IN (?)', [uniqueTags]);
-        const setIds = [...new Set(components.map(c => c.set_id).filter(id => id))];
+        const [scannedComponents] = await conn.query(
+            'SELECT asset_id, set_id FROM components WHERE rfid_tag_id IN (?) AND set_id IS NOT NULL',
+            [uniqueTags]
+        );
+        const setIds = [...new Set(scannedComponents.map(c => c.set_id))];
 
         if (setIds.length === 0) throw new Error('No valid sets found for the scanned tags.');
 
-        const [validSets] = await conn.query('SELECT set_id, current_location_id FROM containers WHERE set_id IN (?) AND status IN ("dispatched", "received")', [setIds]);
-        if (validSets.length !== setIds.length) throw new Error('One or more sets are not in a returnable state.');
+        const [validSets] = await conn.query(
+            'SELECT set_id, current_location_id FROM containers WHERE set_id IN (?) AND status IN ("dispatched", "received")',
+            [setIds]
+        );
+        if (validSets.length !== setIds.length) {
+            throw new Error('One or more sets are not in a returnable state.');
+        }
 
-        const originLocationId = validSets[0].current_location_id;
+        // Snapshot every component and each set's origin before unlinking.
+        const [setComponents] = await conn.query(
+            'SELECT asset_id, set_id FROM components WHERE set_id IN (?)',
+            [setIds]
+        );
+        if (setComponents.length === 0) {
+            throw new Error('No components are currently linked to the selected sets.');
+        }
 
-        // 1. Update container statuses to returned
+        const [locationRows] = await conn.query(
+            'SELECT location_name, is_disassembly_hub FROM locations WHERE id = ?',
+            [return_location_id]
+        );
+        if (locationRows.length === 0) {
+            throw new Error(`Return location ${return_location_id} was not found.`);
+        }
+        const returnLocation = locationRows[0];
+        const isDisassemblyHub = Number(returnLocation.is_disassembly_hub) === 1;
+        const originBySet = new Map(validSets.map(row => [row.set_id, row.current_location_id]));
+
         await conn.query(
-            'UPDATE containers SET status = "returned", returned_at = NOW(), current_location_id = ? WHERE set_id IN (?)', 
+            'UPDATE containers SET status = "returned", returned_at = NOW(), current_location_id = ? WHERE set_id IN (?)',
             [return_location_id, setIds]
         );
-        
-        // 2. THE AUTOMATION: Check if returning to Supa Warehouse (ID 1)
-        if (return_location_id === 1) {
-            // Auto-Disassemble
-            await conn.query(
-                'UPDATE components SET current_location_id = ?, set_id = NULL, status = "available" WHERE set_id IN (?)', 
-                [return_location_id, setIds]
-            );
-            // Log Auto-Disassembly for all components
-            const [allComps] = await conn.query('SELECT asset_id, set_id FROM components WHERE set_id IN (?)', [setIds]);
-            for (const comp of allComps) {
-                await historyController.logHistory('DISASSEMBLED', comp.asset_id, { 
+
+        if (isDisassemblyHub) {
+            // Record disassembly for the saved membership before clearing set_id.
+            for (const comp of setComponents) {
+                await historyController.logHistory('DISASSEMBLED', comp.asset_id, {
                     set_id: comp.set_id,
                     location_id: return_location_id,
-                    note: 'Bulk auto-disassembled at Supa Warehouse'
+                    note: `Bulk auto-disassembled at ${returnLocation.location_name}`
                 }, conn);
             }
+
+            await conn.query(
+                'UPDATE components SET current_location_id = ?, set_id = NULL, status = "available" WHERE set_id IN (?)',
+                [return_location_id, setIds]
+            );
         } else {
-            // Just move components without unlinking
-            await conn.query('UPDATE components SET current_location_id = ? WHERE set_id IN (?)', [return_location_id, setIds]);
+            await conn.query(
+                'UPDATE components SET current_location_id = ? WHERE set_id IN (?)',
+                [return_location_id, setIds]
+            );
         }
-        
-        // Log Return history
-        const [setComps] = await conn.query('SELECT asset_id FROM components WHERE set_id IN (?)', [setIds]);
-        for (const comp of setComps) {
-            await historyController.logHistory('RETURNED', comp.asset_id, { 
+
+        // Record RETURNED for every component using the saved set membership.
+        for (const comp of setComponents) {
+            await historyController.logHistory('RETURNED', comp.asset_id, {
                 set_id: comp.set_id,
-                moved_from_location_id: originLocationId,
+                moved_from_location_id: originBySet.get(comp.set_id) ?? null,
                 location_id: return_location_id,
-                note: 'Bulk returned to hub'
+                note: 'Bulk returned'
             }, conn);
         }
 
