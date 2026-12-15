@@ -10,6 +10,10 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
+  "engines": {
+    "node": "22.x",
+    "npm": ">=10"
+  },
   "type": "commonjs",
   "dependencies": {
     "bcrypt": "^6.0.0",
