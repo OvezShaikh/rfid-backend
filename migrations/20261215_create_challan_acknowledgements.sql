@@ -12,3 +12,8 @@ CREATE TABLE IF NOT EXISTS challan_acknowledgements (
   KEY idx_challan_ack_status (status),
   KEY idx_challan_ack_user (acknowledged_by)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Backfill unique acknowledgement links for delivery challans that already exist.
+INSERT IGNORE INTO challan_acknowledgements (challan_id, token, status)
+SELECT id, LOWER(REPLACE(UUID(), '-', '')), 'pending'
+FROM delivery_challans;
