@@ -4,6 +4,8 @@ const PDFDocument = require('pdfkit');
 const db = require('../config/db');
 const emailTrigger = require('./emailTrigger');
 const { renderDispatchEmailPdf } = require('./dispatchEmailPdf');
+const QRCode = require('qrcode');
+const { getOrCreateAcknowledgement } = require('./challanAcknowledgement');
 
 const mm = (value) => (value * 72) / 25.4;
 const LOGO_PATH = path.join(__dirname, '..', 'assets', 'unostar-logo.png');
@@ -57,6 +59,15 @@ async function getChallanDataById(challanId) {
     [challanId]
   );
 
+  const acknowledgement = await getOrCreateAcknowledgement(challanId);
+  const frontendBaseUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\\/$/, '');
+  const acknowledgementUrl = frontendBaseUrl + '/acknowledge/' + acknowledgement.token;
+  const acknowledgementQr = await QRCode.toDataURL(acknowledgementUrl, {
+    errorCorrectionLevel: 'H',
+    margin: 1,
+    width: 180,
+  });
+
   const separatorQty = Number(separatorRow?.qty || 0);
   if (separatorQty > 0) components.push({ type: 'Layer Pad', qty: separatorQty });
 
@@ -65,6 +76,10 @@ async function getChallanDataById(challanId) {
     sets,
     components,
     loose_components_count: Number(looseCountRow?.qty || 0),
+    acknowledgement_url: acknowledgementUrl,
+    acknowledgement_qr: acknowledgementQr,
+    acknowledgement_status: acknowledgement.status,
+    acknowledged_at: acknowledgement.acknowledged_at,
   };
 }
 
@@ -248,6 +263,16 @@ function drawChallanPdf(data) {
         });
       }
     });
+
+    if (data.acknowledgement_qr) {
+      const qrBuffer = Buffer.from(data.acknowledgement_qr.split(',')[1], 'base64');
+      const qrSize = mm(20);
+      doc.image(qrBuffer, right - qrSize - mm(2), tableBottom - qrSize - mm(2), {
+        width: qrSize, height: qrSize,
+      });
+      doc.font('Helvetica').fontSize(5.5).fillColor(black)
+        .text('Scan to acknowledge DC', right - mm(35), tableBottom - mm(7), { width: mm(33), align: 'center' });
+    }
 
     box(left, footerY, contentWidth, footerHeight);
     const footerMid = left + contentWidth / 2;
