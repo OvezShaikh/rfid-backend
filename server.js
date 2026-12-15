@@ -5,6 +5,7 @@ const scanRoutes = require('./routes/scanRoutes');
 const locationRoutes = require('./routes/locationRoutes');
 const containerRoutes = require('./routes/containerRoutes');
 const challanRoutes = require('./routes/challanRoutes');
+const challanAcknowledgementRoutes = require('./routes/challanAcknowledgementRoutes');
 const authRoutes = require('./routes/authRoutes');
 const userRoutes = require('./routes/userRoutes');
 const { verifyToken, requireRole } = require('./middleware/authMiddleware');
@@ -29,6 +30,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/assets', verifyToken, assetRoutes);
 app.use('/api/containers', verifyToken, containerRoutes);
 app.use('/api/locations', verifyToken, locationRoutes);
+app.use('/api/challan-acknowledgements', challanAcknowledgementRoutes);
 app.use('/api/challans', verifyToken, challanRoutes);
 app.use('/api/scan', verifyToken, scanRoutes);
 
