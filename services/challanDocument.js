@@ -11,7 +11,7 @@ const DEFAULT_TO_ADDRESS = 'Supa Parner Industrial Area, Village Apdhup, Ahilyan
 async function getChallanDataById(challanId) {
   const [headers] = await db.query([
     'SELECT dc.*, source.location_name AS from_name,',
-    'destination.location_name AS to_name, destination.location_name AS to_name_loc',
+    'destination.location_name AS destination_location_name',
     'FROM delivery_challans dc',
     'LEFT JOIN locations source ON source.id = dc.from_location_id',
     'LEFT JOIN locations destination ON destination.id = dc.to_location_id',
@@ -279,7 +279,7 @@ async function sendDcCreatedEmail({ challanId, challanNo, toId, vehicleNo, drive
     location_id: toId || data.to_location_id,
     dc_number: challanNo || data.challan_no,
     from_location: data.from_name || 'Unknown',
-    to_location: data.to_name || 'Unknown',
+    to_location: data.destination_location_name || 'Unknown',
     vehicle_no: vehicleNo || data.vehicle_no || '-',
     driver_name: driverName || data.driver_name || '-',
     item_count: itemCount,
