@@ -1,47 +1,23 @@
 const db = require('../config/db');
 const historyController = require('./historyController');
-const emailTrigger = require('../services/emailTrigger');
+const challanDocument = require('../services/challanDocument');
 
 // ─────────────────────────────────────────────────────────────────────
 // Helper: fire-and-forget email for DC creation.
 // Runs after the DC has already been committed and the response sent.
 // Never throws — any failure is logged and swallowed.
 // ─────────────────────────────────────────────────────────────────────
-async function notifyDcCreated({ challanNo, fromId, toId, vehicleNo, driverName, setIds }) {
+async function notifyDcCreated({ challanId, challanNo, toId, vehicleNo, driverName }) {
   try {
-    // Resolve location names for the template
-    const ids = [fromId, toId].filter(Boolean);
-    let locMap = {};
-    if (ids.length) {
-      const [locs] = await db.query(
-        'SELECT id, location_name FROM locations WHERE id IN (?)',
-        [ids]
-      );
-      locMap = Object.fromEntries(locs.map((l) => [l.id, l.location_name]));
-    }
-
-    // Count components in all sets on this challan
-    let itemCount = 0;
-    if (Array.isArray(setIds) && setIds.length > 0) {
-      const [[row]] = await db.query(
-        'SELECT COUNT(*) AS c FROM components WHERE set_id IN (?)',
-        [setIds]
-      );
-      itemCount = Number(row?.c || 0);
-    }
-
-    await emailTrigger.trigger('dc_created', {
-      location_id:   toId,                          // notify destination team
-      dc_number:     challanNo,
-      from_location: locMap[fromId] || 'Unknown',
-      to_location:   locMap[toId]   || 'Unknown',
-      vehicle_no:    vehicleNo   || '-',
-      driver_name:   driverName  || '-',
-      item_count:    itemCount,
-      created_at:    new Date().toLocaleString('en-IN'),
+    await challanDocument.sendDcCreatedEmail({
+      challanId,
+      challanNo,
+      toId,
+      vehicleNo,
+      driverName
     });
   } catch (err) {
-    // Never bubble up — any failure is logged and swallowed.
+    // DC is already committed; email/PDF failure must not affect dispatch.
     console.error('[email] dc_created failed:', err.message);
   }
 }
@@ -101,12 +77,11 @@ exports.createChallan = async (req, res) => {
     // ✅ Fire the email trigger AFTER the response — pure fire-and-forget.
     //    The helper's internal try/catch guarantees this never throws.
     notifyDcCreated({
+      challanId,
       challanNo:   finalChallanNo,
-      fromId:      from_location_id,
       toId:        to_location_id,
       vehicleNo:   vehicle_no,
       driverName:  driver_name,
-      setIds:      set_ids,
     });
   } catch (err) {
     await conn.rollback();
@@ -140,73 +115,22 @@ exports.getAllChallans = async (req, res) => {
 // ── 3. GET SINGLE CHALLAN DETAILS ──  (unchanged)
 exports.getChallanById = async (req, res) => {
   try {
-    const [header] = await db.query('SELECT * FROM delivery_challans WHERE id = ?', [req.params.id]);
-    if (header.length === 0) return res.status(404).json({ error: 'Challan not found' });
+    const data = await challanDocument.getChallanDataById(req.params.id);
+    res.json(data);
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.message });
+  }
+};
 
-    const [sets] = await db.query(`
-      SELECT cs.set_id, c.vehicle_type, COUNT(comp.id) as parts_count
-      FROM challan_sets cs
-      JOIN containers c ON cs.set_id = c.set_id
-      LEFT JOIN components comp ON c.set_id = comp.set_id
-      WHERE cs.challan_id = ?
-      GROUP BY cs.set_id
-    `, [req.params.id]);
-
-    // Aggregate both set-linked and explicitly linked loose components.
-    // Layer pads/separators are virtual consumables, calculated from each set's
-    // vehicle configuration because they are not RFID-tracked component rows.
-    const [components] = await db.query(`
-      SELECT item_totals.type, SUM(item_totals.qty) AS qty
-      FROM (
-        SELECT comp.type, COUNT(*) AS qty
-        FROM components comp
-        JOIN challan_sets cs ON comp.set_id = cs.set_id
-        WHERE cs.challan_id = ?
-          AND LOWER(TRIM(comp.type)) <> 'layer pad'
-        GROUP BY comp.type
-
-        UNION ALL
-
-        SELECT comp.type, COUNT(*) AS qty
-        FROM components comp
-        JOIN challan_loose_components clc ON clc.asset_id = comp.asset_id
-        WHERE clc.challan_id = ?
-          AND LOWER(TRIM(comp.type)) <> 'layer pad'
-        GROUP BY comp.type
-      ) item_totals
-      GROUP BY item_totals.type
-    `, [req.params.id, req.params.id]);
-
-    const [[separatorRow]] = await db.query(`
-      SELECT COALESCE(SUM(
-        CASE
-          WHEN LOWER(TRIM(c.vehicle_type)) = 'motorcycle' THEN 2
-          WHEN LOWER(TRIM(c.vehicle_type)) = 'scooter' THEN 3
-          ELSE 0
-        END
-      ), 0) AS qty
-      FROM challan_sets cs
-      JOIN containers c ON c.set_id = cs.set_id
-      WHERE cs.challan_id = ?
-    `, [req.params.id]);
-
-    // Small summary field for the print view; count only loose rows linked to this DC.
-    const [[looseCountRow]] = await db.query(
-      'SELECT COUNT(*) AS qty FROM challan_loose_components WHERE challan_id = ?',
-      [req.params.id]
-    );
-    const looseComponentsCount = Number(looseCountRow?.qty || 0);
-
-    const separatorQty = Number(separatorRow?.qty || 0);
-    if (separatorQty > 0) {
-      components.push({ type: 'Layer Pad', qty: separatorQty });
-    }
-
-    res.json({
-      ...header[0],
-      sets,
-      components,
-      loose_components_count: looseComponentsCount,
-    });
-  } catch (err) { res.status(500).json({ error: err.message }); }
+// Download the same server-generated PDF that is attached to DC-created emails.
+exports.downloadChallanPdf = async (req, res) => {
+  try {
+    const { filename, content } = await challanDocument.generateChallanPdf(req.params.id);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename="' + filename + '"');
+    res.setHeader('Content-Length', content.length);
+    res.send(content);
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.message });
+  }
 };
