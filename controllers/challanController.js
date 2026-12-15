@@ -1,6 +1,7 @@
 const db = require('../config/db');
 const historyController = require('./historyController');
 const challanDocument = require('../services/challanDocument');
+const { createAcknowledgement } = require('../services/challanAcknowledgement');
 
 // ─────────────────────────────────────────────────────────────────────
 // Helper: fire-and-forget email for DC creation.
@@ -43,6 +44,9 @@ exports.createChallan = async (req, res) => {
       [finalChallanNo, from_location_id, to_location_id, lr_no, vehicle_no, driver_name, driver_mob]
     );
     const challanId = result.insertId;
+
+    // Create a unique QR acknowledgement token in the same DC transaction.
+    await createAcknowledgement(conn, challanId);
 
     // 2. Insert Sets & Update Locations
     if (set_ids && set_ids.length > 0) {
