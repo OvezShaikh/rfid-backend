@@ -212,7 +212,7 @@ exports.getContainers = async (req, res) => {
         END as layer_pad_count
       FROM containers c
       LEFT JOIN components comp ON c.set_id = comp.set_id
-      WHERE c.status != 'disassembled'
+      WHERE c.status NOT IN ('disassembled', 'returned')
       GROUP BY c.id
       ORDER BY c.created_at DESC
     `);
