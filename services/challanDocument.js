@@ -60,7 +60,8 @@ async function getChallanDataById(challanId) {
   );
 
   const acknowledgement = await getOrCreateAcknowledgement(challanId);
-  const frontendBaseUrl = (process.env.FRONTEND_URL || 'https://rfid-frontend-bice.vercel.app').replace(new RegExp('/
+  const configuredFrontendUrl = process.env.FRONTEND_URL || 'https://rfid-frontend-bice.vercel.app';
+  const frontendBaseUrl = configuredFrontendUrl.endsWith('/') ? configuredFrontendUrl.slice(0, -1) : configuredFrontendUrl;
   const acknowledgementUrl = frontendBaseUrl + '/acknowledge/' + acknowledgement.token;
   const acknowledgementQr = await QRCode.toDataURL(acknowledgementUrl, {
     errorCorrectionLevel: 'H',
