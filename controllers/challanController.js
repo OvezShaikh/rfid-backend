@@ -104,7 +104,10 @@ exports.getAllChallans = async (req, res) => {
       SELECT dc.*,
         l1.location_name as from_name,
         l2.location_name as to_name_loc,
-        COALESCE(cs.total_sets, 0) as total_sets
+        COALESCE(cs.total_sets, 0) as total_sets,
+        COALESCE(ack.status, 'pending') AS acknowledgement_status,
+        ack.acknowledged_at,
+        u.username AS acknowledged_by
       FROM delivery_challans dc
       LEFT JOIN locations l1 ON dc.from_location_id = l1.id
       LEFT JOIN locations l2 ON dc.to_location_id = l2.id
@@ -113,6 +116,8 @@ exports.getAllChallans = async (req, res) => {
         FROM challan_sets
         GROUP BY challan_id
       ) cs ON dc.id = cs.challan_id
+      LEFT JOIN challan_acknowledgements ack ON ack.challan_id = dc.id
+      LEFT JOIN users u ON u.id = ack.acknowledged_by
       ORDER BY dc.created_at DESC
     `);
     res.json(rows);
