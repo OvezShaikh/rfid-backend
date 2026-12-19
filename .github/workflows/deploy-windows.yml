@@ -28,6 +28,44 @@ jobs:
           $pm2 = 'C:\Users\DELL\AppData\Roaming\npm\pm2.cmd'
           $lock = $null
           $stashCreated = $false
+          $stashOid = $null
+
+          function Invoke-Git {
+            param([string[]]$GitArgs)
+
+            # Git may write normal progress/status messages to stderr.
+            # Merge streams, display the output, and judge success by Git's exit code.
+            $output = @(& git -C $app @GitArgs 2>&1)
+            $exitCode = $LASTEXITCODE
+
+            foreach ($line in $output) {
+              Write-Host "$line"
+            }
+
+            if ($exitCode -ne 0) {
+              throw "Git command failed with exit code ${exitCode}: git $($GitArgs -join ' ')"
+            }
+
+            return $output
+          }
+
+          function Remove-DeploymentStash {
+            param([string]$StashId)
+
+            try {
+              $topStashOutput = @(Invoke-Git -GitArgs @('rev-parse', '--verify', 'refs/stash'))
+              $topStash = [string]::Join('', [string[]]$topStashOutput).Trim()
+
+              if ($topStash -eq $StashId) {
+                Invoke-Git -GitArgs @('stash', 'drop', 'stash@{0}') | Out-Null
+                Write-Host 'Preserved package-lock changes were restored and the temporary stash was removed.'
+              } else {
+                Write-Warning "The original package-lock stash was restored but retained because another stash is now on top. Stash ID: $StashId"
+              }
+            } catch {
+              Write-Warning "The package-lock changes were restored, but the backup stash could not be removed. It has been retained. Stash ID: $StashId. $($_.Exception.Message)"
+            }
+          }
 
           for ($i = 0; $i -lt 180 -and $null -eq $lock; $i++) {
             try {
@@ -41,42 +79,42 @@ jobs:
           try {
             if (-not (Test-Path "$app\package.json")) { throw "Backend folder not found: $app" }
             if (-not (Test-Path $pm2)) { throw "PM2 command not found: $pm2" }
-            $branch = (& git -C $app branch --show-current).Trim()
-            if ($LASTEXITCODE -ne 0 -or $branch -ne 'backend-uat') { throw "Backend branch mismatch: $branch" }
 
-            $dirty = @(& git -C $app status --porcelain)
-            if ($LASTEXITCODE -ne 0) { throw 'Could not inspect backend Git status.' }
+            $branchOutput = @(Invoke-Git -GitArgs @('branch', '--show-current'))
+            $branch = [string]::Join('', [string[]]$branchOutput).Trim()
+            if ($branch -ne 'backend-uat') { throw "Backend branch mismatch: $branch" }
+
+            $dirty = @(Invoke-Git -GitArgs @('status', '--porcelain'))
             $unexpected = @($dirty | Where-Object { $_ -notmatch 'node_modules/' -and $_ -notmatch 'package-lock\.json' })
             if ($unexpected.Count -gt 0) { throw "Unexpected backend working-tree changes: $($unexpected -join '; ')" }
 
-            $lockChanges = @(& git -C $app status --porcelain -- package-lock.json)
-            if ($LASTEXITCODE -ne 0) { throw 'Could not inspect package-lock status.' }
+            $lockChanges = @(Invoke-Git -GitArgs @('status', '--porcelain', '--', 'package-lock.json'))
             if ($lockChanges.Count -gt 0) {
-              & git -C $app stash push -m 'CD preserve local package-lock requirement' -- package-lock.json
-              if ($LASTEXITCODE -ne 0) { throw 'Could not preserve the local package-lock change.' }
+              Invoke-Git -GitArgs @('stash', 'push', '-m', 'CD preserve local package-lock requirement', '--', 'package-lock.json') | Out-Null
+              $stashOutput = @(Invoke-Git -GitArgs @('rev-parse', '--verify', 'refs/stash'))
+              $stashOid = [string]::Join('', [string[]]$stashOutput).Trim()
+              if ([string]::IsNullOrWhiteSpace($stashOid)) { throw 'Could not identify the saved package-lock stash.' }
               $stashCreated = $true
             }
 
-            & git -C $app fetch origin backend-uat
-            if ($LASTEXITCODE -ne 0) { throw 'Git fetch failed for backend.' }
+            Invoke-Git -GitArgs @('fetch', '--no-progress', 'origin', 'backend-uat') | Out-Null
 
-            $changed = @(& git -C $app diff --name-only HEAD origin/backend-uat)
-            if ($LASTEXITCODE -ne 0) { throw 'Could not inspect incoming backend changes.' }
+            $changed = @(Invoke-Git -GitArgs @('diff', '--name-only', 'HEAD', 'origin/backend-uat'))
             if ($changed -contains 'package.json' -or $changed -contains 'package-lock.json') {
               throw 'Backend dependencies changed. Manual dependency review is required; backend was not updated.'
             }
 
-            & git -C $app pull --ff-only origin backend-uat
-            if ($LASTEXITCODE -ne 0) { throw 'Backend fast-forward pull failed.' }
+            Invoke-Git -GitArgs @('pull', '--ff-only', '--no-progress', 'origin', 'backend-uat') | Out-Null
 
             if ($stashCreated) {
-              & git -C $app stash pop
-              if ($LASTEXITCODE -ne 0) { throw 'Could not restore the preserved local package-lock change.' }
+              # Apply first; keep the backup until restoration is confirmed.
+              Invoke-Git -GitArgs @('stash', 'apply', $stashOid) | Out-Null
               $stashCreated = $false
+              Remove-DeploymentStash -StashId $stashOid
             }
 
             & $pm2 restart unostar-rfid-backend
-            if ($LASTEXITCODE -ne 0) { throw 'PM2 backend restart failed.' }
+            if ($LASTEXITCODE -ne 0) { throw "PM2 backend restart failed with exit code $LASTEXITCODE." }
 
             try {
               $api = Invoke-WebRequest 'http://192.168.0.120:8080/api/challans' -UseBasicParsing -TimeoutSec 30
@@ -88,11 +126,20 @@ jobs:
               Write-Host 'Backend API responded with expected HTTP 401 (authentication required).'
             }
 
-            Write-Host "Backend deployed successfully. Commit: $((& git -C $app rev-parse --short HEAD).Trim())"
+            $commitOutput = @(Invoke-Git -GitArgs @('rev-parse', '--short', 'HEAD'))
+            $commit = [string]::Join('', [string[]]$commitOutput).Trim()
+            Write-Host "Backend deployed successfully. Commit: $commit"
           } finally {
-            if ($stashCreated) {
-              & git -C $app stash pop
-              if ($LASTEXITCODE -ne 0) { Write-Error 'WARNING: Could not restore the preserved package-lock change; inspect git status.' }
+            if ($stashCreated -and $stashOid) {
+              try {
+                # Restore the exact stash created by this run; do not pop an unrelated stash.
+                Invoke-Git -GitArgs @('stash', 'apply', $stashOid) | Out-Null
+                $stashCreated = $false
+                Remove-DeploymentStash -StashId $stashOid
+              } catch {
+                Write-Warning "Could not restore the preserved package-lock change automatically. The backup stash has been retained. Stash ID: $stashOid. Inspect git status before making further changes. $($_.Exception.Message)"
+              }
             }
+
             if ($null -ne $lock) { $lock.Dispose() }
           }
