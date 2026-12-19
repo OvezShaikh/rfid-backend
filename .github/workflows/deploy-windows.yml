@@ -33,10 +33,17 @@ jobs:
           function Invoke-Git {
             param([string[]]$GitArgs)
 
-            # Git may write normal progress/status messages to stderr.
-            # Merge streams, display the output, and judge success by Git's exit code.
-            $output = @(& git -C $app @GitArgs 2>&1)
-            $exitCode = $LASTEXITCODE
+            # Windows PowerShell 5.1 can turn native stderr into NativeCommandError
+            # records. Git uses stderr for ordinary messages too, so do not let the
+            # workflow's global Stop preference abort before we inspect Git's exit code.
+            $previousErrorActionPreference = $ErrorActionPreference
+            try {
+              $ErrorActionPreference = 'Continue'
+              $output = @(& git -C $app @GitArgs 2>&1)
+              $exitCode = $LASTEXITCODE
+            } finally {
+              $ErrorActionPreference = $previousErrorActionPreference
+            }
 
             foreach ($line in $output) {
               Write-Host "$line"
