@@ -123,14 +123,45 @@ jobs:
             & $pm2 restart unostar-rfid-backend
             if ($LASTEXITCODE -ne 0) { throw "PM2 backend restart failed with exit code $LASTEXITCODE." }
 
-            try {
-              $api = Invoke-WebRequest 'http://192.168.0.120:8080/api/challans' -UseBasicParsing -TimeoutSec 30
-              if ($api.StatusCode -ne 200) { throw "Unexpected API status: $($api.StatusCode)" }
-            } catch {
-              $status = 0
-              if ($_.Exception.Response -and $_.Exception.Response.StatusCode) { $status = [int]$_.Exception.Response.StatusCode }
-              if ($status -ne 401) { throw "Backend API check failed: $($_.Exception.Message)" }
-              Write-Host 'Backend API responded with expected HTTP 401 (authentication required).'
+            # PM2 can report "online" before Express/Caddy is ready. Retry the
+            # proxied API request so a brief startup 502 does not fail deployment.
+            $apiReady = $false
+            $lastApiError = 'No API response received.'
+            $deadline = (Get-Date).AddSeconds(90)
+
+            do {
+              try {
+                $api = Invoke-WebRequest 'http://192.168.0.120:8080/api/challans' -UseBasicParsing -TimeoutSec 10
+                if ($api.StatusCode -eq 200) {
+                  $apiReady = $true
+                  Write-Host 'Backend API responded with HTTP 200.'
+                  break
+                }
+                $lastApiError = "Unexpected API status: $($api.StatusCode)"
+              } catch {
+                $status = 0
+                if ($_.Exception.Response -and $_.Exception.Response.StatusCode) {
+                  $status = [int]$_.Exception.Response.StatusCode
+                }
+
+                if ($status -eq 401) {
+                  $apiReady = $true
+                  Write-Host 'Backend API responded with expected HTTP 401 (authentication required).'
+                  break
+                }
+
+                $lastApiError = $_.Exception.Message
+                if ($status -ne 0) { $lastApiError = "HTTP $status - $lastApiError" }
+              }
+
+              if (-not $apiReady -and (Get-Date) -lt $deadline) {
+                Write-Host "Backend API is not ready yet; retrying in 5 seconds. $lastApiError"
+                Start-Sleep -Seconds 5
+              }
+            } while ((Get-Date) -lt $deadline -and -not $apiReady)
+
+            if (-not $apiReady) {
+              throw "Backend API did not become ready within 90 seconds. Last error: $lastApiError"
             }
 
             $commitOutput = @(Invoke-Git -GitArgs @('rev-parse', '--short', 'HEAD'))
