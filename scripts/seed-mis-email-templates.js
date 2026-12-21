@@ -49,12 +49,12 @@ const templates = periods.map((period) => ({
       <tr><td style="padding:24px 22px 5px">
         <h2 style="margin:0 0 11px;padding-bottom:9px;border-bottom:2px solid #e8eef5;font-size:14px;line-height:1.4;color:#17365d">01 &nbsp; COMPONENT MOVEMENT &amp; STOCK</h2>
         <p style="margin:0 0 14px;color:#667085;font-size:11px;line-height:1.6">Inward and outward quantities are based on recorded set movements and vehicle configuration. Current stock for Pallets, Inserts, Sleeves and Lids reflects the RFID asset count at this destination. Layer Pads are virtual consumables calculated from outstanding sets using the configured vehicle quantities (Motorcycle: 2; Scooter: 3).</p>
-        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse;table-layout:fixed">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse;table-layout:auto">
           <thead><tr style="background:#17365d;color:#ffffff">
-            <th width="34%" style="width:34%;padding:11px 8px;text-align:left;font-size:10px;line-height:1.3;color:#ffffff">COMPONENT</th>
-            <th width="18%" style="width:18%;padding:11px 4px;text-align:right;font-size:10px;line-height:1.3;color:#ffffff">INWARD</th>
-            <th width="18%" style="width:18%;padding:11px 4px;text-align:right;font-size:10px;line-height:1.3;color:#ffffff">OUTWARD</th>
-            <th width="30%" style="width:30%;padding:11px 6px;text-align:right;font-size:10px;line-height:1.3;color:#ffffff">CURRENT STOCK</th>
+            <th width="34%" style="width:34%;padding:10px 6px;text-align:left;white-space:nowrap;font-size:9px;line-height:1.2;color:#ffffff">COMPONENT</th>
+            <th width="18%" style="width:18%;padding:10px 4px;text-align:right;white-space:nowrap;font-size:9px;line-height:1.2;color:#ffffff">INWARD</th>
+            <th width="18%" style="width:18%;padding:10px 4px;text-align:right;white-space:nowrap;font-size:9px;line-height:1.2;color:#ffffff">OUTWARD</th>
+            <th width="30%" style="width:30%;padding:10px 4px;text-align:right;white-space:nowrap;font-size:9px;line-height:1.2;color:#ffffff">STOCK</th>
           </tr></thead>
           <tbody>{{component_rows}}</tbody>
         </table>
@@ -62,13 +62,13 @@ const templates = periods.map((period) => ({
       </td></tr>
       <tr><td style="padding:24px 22px 5px">
         <h2 style="margin:0 0 11px;padding-bottom:9px;border-bottom:2px solid #e8eef5;font-size:14px;line-height:1.4;color:#17365d">02 &nbsp; CHALLAN DETAILS</h2>
-        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse;table-layout:fixed">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse;table-layout:auto">
           <thead><tr style="background:#f2f6fb;color:#344054">
-            <th width="23%" style="width:23%;padding:9px 5px;text-align:left;font-size:9px;line-height:1.3">CHALLAN NO.</th>
-            <th width="22%" style="width:22%;padding:9px 4px;text-align:left;font-size:9px;line-height:1.3">VEHICLE</th>
-            <th width="10%" style="width:10%;padding:9px 3px;text-align:right;font-size:9px;line-height:1.3">SETS</th>
-            <th width="25%" style="width:25%;padding:9px 4px;text-align:left;font-size:9px;line-height:1.3">ACK STATUS</th>
-            <th width="20%" style="width:20%;padding:9px 4px;text-align:left;font-size:9px;line-height:1.3">DATE</th>
+            <th width="24%" style="width:24%;padding:9px 3px;text-align:left;white-space:nowrap;font-size:8px;line-height:1.2">CHALLAN</th>
+            <th width="23%" style="width:23%;padding:9px 3px;text-align:left;white-space:nowrap;font-size:8px;line-height:1.2">VEHICLE</th>
+            <th width="9%" style="width:9%;padding:9px 2px;text-align:right;white-space:nowrap;font-size:8px;line-height:1.2">SETS</th>
+            <th width="22%" style="width:22%;padding:9px 3px;text-align:left;white-space:nowrap;font-size:8px;line-height:1.2">STATUS</th>
+            <th width="22%" style="width:22%;padding:9px 3px;text-align:left;white-space:nowrap;font-size:8px;line-height:1.2">DATE</th>
           </tr></thead>
           <tbody>{{challan_rows}}</tbody>
         </table>
