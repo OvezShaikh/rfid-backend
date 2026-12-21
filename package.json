@@ -27,7 +27,8 @@
     "node-cron": "^4.6.0",
     "nodemailer": "^10.3.1",
     "pdfkit": "^0.20.2",
-    "qrcode": "^1.5.4"
+    "qrcode": "^1.5.4",
+    "chartsheet": "0.3.2"
   },
   "devDependencies": {
     "nodemon": "^3.1.14"
