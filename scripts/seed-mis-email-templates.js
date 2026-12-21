@@ -1,43 +1,60 @@
 // scripts/seed-mis-email-templates.js
-// Inserts the four MIS templates without overwriting existing RFID email templates.
+// Inserts the four MIS templates for the four MIS event keys only; other email templates are not changed.
 require('dotenv').config();
 const db = require('../config/db');
 
+const periodCopy = {
+  daily: { name: 'Daily MIS Report', subject: 'UnoTrace DAILY MIS REPORT - {{period_label}}' },
+  week: { name: 'Weekly MIS Report', subject: 'UnoTrace WEEKLY MIS REPORT - {{period_label}}' },
+  month: { name: 'Monthly MIS Report', subject: 'UnoTrace MONTHLY MIS REPORT - {{period_label}}' },
+  year: { name: 'Yearly MIS Report', subject: 'UnoTrace YEARLY MIS REPORT - {{period_label}}' },
+};
 const periods = ['daily', 'week', 'month', 'year'];
 const templates = periods.map((period) => ({
   event_key: `mis_${period}`,
-  name: `MIS Report - ${period.charAt(0).toUpperCase() + period.slice(1)}`,
-  subject: `UnoTrace ${period.toUpperCase()} MIS Report - {{period_label}}`,
+  name: periodCopy[period].name,
+  subject: periodCopy[period].subject,
   body_html: `<!doctype html><html><body style="margin:0;padding:24px;background:#f8fafc;font-family:Arial,sans-serif;color:#101828">
     <table role="presentation" style="max-width:620px;margin:auto;background:#fff;border:1px solid #eaecf0;border-radius:12px;padding:28px;width:100%">
-      <tr><td><img src="cid:unostar-logo" alt="Unostar Value Chain" width="210" style="max-width:100%;height:auto"></td></tr>
-      <tr><td><p style="color:#175cd3;font-size:11px;font-weight:bold;letter-spacing:1px">MANAGEMENT REPORT</p>
-        <h2 style="margin:8px 0">Management Information System Report</h2>
-        <p style="color:#667085">Reporting period: <strong>{{period_label}}</strong></p></td></tr>
-      <tr><td><table role="presentation" style="width:100%;border-collapse:collapse">
-        <tr><td style="padding:10px;border-bottom:1px solid #eaecf0">Delivery Challans</td><td style="padding:10px;text-align:right;border-bottom:1px solid #eaecf0"><strong>{{total_challans}}</strong></td></tr>
-        <tr><td style="padding:10px;border-bottom:1px solid #eaecf0">Sets Dispatched</td><td style="padding:10px;text-align:right;border-bottom:1px solid #eaecf0"><strong>{{total_sets}}</strong></td></tr>
-        <tr><td style="padding:10px;border-bottom:1px solid #eaecf0">Sets Returned</td><td style="padding:10px;text-align:right;border-bottom:1px solid #eaecf0"><strong>{{returned_sets}}</strong></td></tr>
-        <tr><td style="padding:10px;border-bottom:1px solid #eaecf0">Outstanding Sets</td><td style="padding:10px;text-align:right;border-bottom:1px solid #eaecf0"><strong>{{outstanding_sets}}</strong></td></tr>
-        <tr><td style="padding:10px;border-bottom:1px solid #eaecf0">Exceptions</td><td style="padding:10px;text-align:right;border-bottom:1px solid #eaecf0"><strong>{{exceptions}}</strong></td></tr>
-        <tr><td style="padding:10px;border-bottom:1px solid #eaecf0">Overdue Challans</td><td style="padding:10px;text-align:right;border-bottom:1px solid #eaecf0"><strong>{{overdue_challans}}</strong></td></tr>
-        <tr><td style="padding:10px">Average Turnaround</td><td style="padding:10px;text-align:right"><strong>{{avg_turnaround_hours}} hours</strong></td></tr>
-      </table></td></tr>
-      <tr><td style="padding-top:18px;color:#667085;font-size:12px">Detailed MIS workbook is attached. Automated notification from Unostar RFID Tracking Pool.</td></tr>
+      <tr><td><img src="cid:unostar-logo" alt="Unostar Value Chain Pvt Ltd" width="210" style="max-width:100%;height:auto"></td></tr>
+      <tr><td>
+        <p style="color:#175cd3;font-size:11px;font-weight:bold;letter-spacing:1.4px;margin:20px 0 8px">{{report_type}}</p>
+        <h2 style="margin:8px 0 6px;font-size:22px;line-height:1.3">{{report_title}}</h2>
+        <p style="margin:0 0 18px;color:#667085;font-size:13px;line-height:1.5">{{report_subtitle}}</p>
+        <table role="presentation" style="width:100%;background:#f8fafc;border:1px solid #eaecf0;border-radius:8px">
+          <tr><td style="padding:12px 14px;color:#475467;font-size:12px">{{period_caption}}</td><td style="padding:12px 14px;text-align:right;font-size:13px;font-weight:bold;color:#101828">{{period_label}}</td></tr>
+        </table>
+      </td></tr>
+      <tr><td style="padding-top:18px"><p style="margin:0 0 8px;font-size:12px;font-weight:bold;letter-spacing:.8px;color:#344054">OPERATIONAL HIGHLIGHTS</p>
+        <table role="presentation" style="width:100%;border-collapse:collapse">
+          <tr><td style="padding:11px 10px;border-bottom:1px solid #eaecf0;font-size:13px">Delivery challans created</td><td style="padding:11px 10px;text-align:right;border-bottom:1px solid #eaecf0;font-weight:bold;font-size:13px">{{total_challans}}</td></tr>
+          <tr><td style="padding:11px 10px;border-bottom:1px solid #eaecf0;font-size:13px">Sets dispatched</td><td style="padding:11px 10px;text-align:right;border-bottom:1px solid #eaecf0;font-weight:bold;font-size:13px">{{total_sets}}</td></tr>
+          <tr><td style="padding:11px 10px;border-bottom:1px solid #eaecf0;font-size:13px">Sets returned</td><td style="padding:11px 10px;text-align:right;border-bottom:1px solid #eaecf0;font-weight:bold;font-size:13px">{{returned_sets}}</td></tr>
+          <tr><td style="padding:11px 10px;border-bottom:1px solid #eaecf0;font-size:13px">Current outstanding sets</td><td style="padding:11px 10px;text-align:right;border-bottom:1px solid #eaecf0;font-weight:bold;font-size:13px">{{outstanding_sets}}</td></tr>
+          <tr><td style="padding:11px 10px;border-bottom:1px solid #eaecf0;font-size:13px">Exceptions recorded</td><td style="padding:11px 10px;text-align:right;border-bottom:1px solid #eaecf0;font-weight:bold;font-size:13px">{{exceptions}}</td></tr>
+          <tr><td style="padding:11px 10px;border-bottom:1px solid #eaecf0;font-size:13px">Currently overdue challans</td><td style="padding:11px 10px;text-align:right;border-bottom:1px solid #eaecf0;font-weight:bold;font-size:13px">{{overdue_challans}}</td></tr>
+          <tr><td style="padding:11px 10px;font-size:13px">Average turnaround time</td><td style="padding:11px 10px;text-align:right;font-weight:bold;font-size:13px">{{avg_turnaround_hours}} hours</td></tr>
+        </table>
+      </td></tr>
+      <tr><td style="padding-top:18px;color:#667085;font-size:12px;line-height:1.6">The detailed MIS workbook is attached to this email. This is an automated report generated by the Unostar RFID Tracking Pool.</td></tr>
     </table></body></html>`,
-  body_text: `UnoTrace ${period.toUpperCase()} MIS Report
+  body_text: `${periodCopy[period].name}
+{{report_subtitle}}
 
-Period: {{period_label}}
-Delivery Challans: {{total_challans}}
-Sets Dispatched: {{total_sets}}
-Sets Returned: {{returned_sets}}
-Outstanding Sets: {{outstanding_sets}}
-Exceptions: {{exceptions}}
-Overdue Challans: {{overdue_challans}}
-Average Turnaround: {{avg_turnaround_hours}} hours
+{{period_caption}}: {{period_label}}
 
-Detailed MIS workbook is attached.
-Automated by Unostar RFID Tracking Pool.`,
+OPERATIONAL HIGHLIGHTS
+Delivery challans created: {{total_challans}}
+Sets dispatched: {{total_sets}}
+Sets returned: {{returned_sets}}
+Current outstanding sets: {{outstanding_sets}}
+Exceptions recorded: {{exceptions}}
+Currently overdue challans: {{overdue_challans}}
+Average turnaround time: {{avg_turnaround_hours}} hours
+
+The detailed MIS workbook is attached.
+Automated report generated by the Unostar RFID Tracking Pool.`
+
 }));
 
 async function run() {
@@ -45,12 +62,16 @@ async function run() {
     await db.query(
       `INSERT INTO email_templates (event_key, name, subject, body_html, body_text, is_active)
        VALUES (?, ?, ?, ?, ?, 1)
-       ON DUPLICATE KEY UPDATE event_key = VALUES(event_key)`,
+       ON DUPLICATE KEY UPDATE
+         name = VALUES(name),
+         subject = VALUES(subject),
+         body_html = VALUES(body_html),
+         body_text = VALUES(body_text)`,
       [template.event_key, template.name, template.subject, template.body_html, template.body_text]
     );
     console.log(`MIS template ready: ${template.event_key}`);
   }
-  console.log('MIS email templates inserted without changing existing templates.');
+  console.log('MIS email templates inserted without changing non-MIS email templates.');
   process.exit(0);
 }
 
