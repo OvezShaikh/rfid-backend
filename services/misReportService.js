@@ -400,7 +400,12 @@ async function buildCustomerReport(location, period, range, configs) {
   const dispatchedComponents = componentTotals(dispatchByVehicle, configs);
   const returnedComponents = componentTotals(returnByVehicle, configs);
   const outstandingComponents = componentTotals(outstandingByVehicle, configs);
-  const currentStockComponents = componentStockTotals(componentStockRows);
+  const currentStockComponents = {
+    ...componentStockTotals(componentStockRows),
+    // Layer Pads are virtual consumables, calculated exactly like containerController:
+    // Motorcycle = 2 and Scooter = 3 per outstanding customer set.
+    'Layer Pads': outstandingComponents['Layer Pads'],
+  };
   const totalInwardComponents = Object.values(dispatchedComponents).reduce((sum, value) => sum + value, 0);
   const totalOutwardComponents = Object.values(returnedComponents).reduce((sum, value) => sum + value, 0);
   const totalCurrentComponentStock = Object.values(currentStockComponents).reduce((sum, value) => sum + value, 0);
