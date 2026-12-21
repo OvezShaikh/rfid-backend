@@ -337,10 +337,10 @@ function componentStockTotals(rows) {
 
 function componentRowsHtml(inward, outward, currentStock) {
   return ['Pallets', 'Inserts', 'Sleeves', 'Lids', 'Layer Pads'].map(name =>
-    '<tr><td style="padding:10px;border-bottom:1px solid #eaecf0;font-size:13px">' + name + '</td>' +
-    '<td style="padding:10px;text-align:right;border-bottom:1px solid #eaecf0;font-size:13px;color:#067647">' + (inward[name] || 0) + '</td>' +
-    '<td style="padding:10px;text-align:right;border-bottom:1px solid #eaecf0;font-size:13px;color:#b54708">' + (outward[name] || 0) + '</td>' +
-    '<td style="padding:10px;text-align:right;border-bottom:1px solid #eaecf0;font-size:13px;font-weight:bold">' + (currentStock[name] || 0) + '</td></tr>'
+    '<tr><td style="padding:9px 6px;border-bottom:1px solid #eaecf0;font-size:11px;line-height:1.25;white-space:nowrap">' + name + '</td>' +
+    '<td style="padding:9px 4px;text-align:right;border-bottom:1px solid #eaecf0;font-size:11px;line-height:1.25;white-space:nowrap;color:#067647">' + (inward[name] || 0) + '</td>' +
+    '<td style="padding:9px 4px;text-align:right;border-bottom:1px solid #eaecf0;font-size:11px;line-height:1.25;white-space:nowrap;color:#b54708">' + (outward[name] || 0) + '</td>' +
+    '<td style="padding:9px 4px;text-align:right;border-bottom:1px solid #eaecf0;font-size:11px;line-height:1.25;white-space:nowrap;font-weight:bold">' + (currentStock[name] || 0) + '</td></tr>'
   ).join('');
 }
 function challanRowsHtml(rows) {
@@ -348,11 +348,11 @@ function challanRowsHtml(rows) {
   return rows.map(row => {
     const acknowledged = String(row.acknowledgement_status || '').toLowerCase() === 'acknowledged';
     const status = acknowledged ? 'Acknowledged' : 'Pending';
-    return '<tr><td style="padding:9px;border-bottom:1px solid #eaecf0;font-size:12px">' + escapeHtml(row.challan_no) + '</td>' +
-      '<td style="padding:9px;border-bottom:1px solid #eaecf0;font-size:12px">' + escapeHtml(row.vehicle_no || '-') + '</td>' +
-      '<td style="padding:9px;text-align:right;border-bottom:1px solid #eaecf0;font-size:12px">' + Number(row.sets || 0) + '</td>' +
-      '<td style="padding:9px;border-bottom:1px solid #eaecf0;font-size:12px;color:' + (acknowledged ? '#067647' : '#B54708') + '">' + status + '</td>' +
-      '<td style="padding:9px;border-bottom:1px solid #eaecf0;font-size:12px">' + escapeHtml(formatDate(new Date(row.created_at))) + '</td></tr>';
+    return '<tr><td style="padding:8px 3px;border-bottom:1px solid #eaecf0;font-size:9px;line-height:1.25;white-space:nowrap">' + escapeHtml(row.challan_no) + '</td>' +
+      '<td style="padding:8px 3px;border-bottom:1px solid #eaecf0;font-size:9px;line-height:1.25;white-space:nowrap">' + escapeHtml(row.vehicle_no || '-') + '</td>' +
+      '<td style="padding:8px 2px;text-align:right;border-bottom:1px solid #eaecf0;font-size:9px;line-height:1.25;white-space:nowrap">' + Number(row.sets || 0) + '</td>' +
+      '<td style="padding:8px 3px;border-bottom:1px solid #eaecf0;font-size:9px;line-height:1.25;white-space:nowrap;color:' + (acknowledged ? '#067647' : '#B54708') + '">' + status + '</td>' +
+      '<td style="padding:8px 3px;border-bottom:1px solid #eaecf0;font-size:9px;line-height:1.25;white-space:nowrap">' + escapeHtml(formatDate(new Date(row.created_at))) + '</td></tr>';
   }).join('');
 }
 
