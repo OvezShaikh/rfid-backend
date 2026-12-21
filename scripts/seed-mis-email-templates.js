@@ -1,5 +1,5 @@
 // scripts/seed-mis-email-templates.js
-// Inserts the four MIS templates for the four MIS event keys only; other email templates are not changed.
+// Creates or refreshes only the four MIS templates; other email templates are not changed.
 require('dotenv').config();
 const db = require('../config/db');
 
