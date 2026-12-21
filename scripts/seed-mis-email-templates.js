@@ -29,18 +29,18 @@ const templates = periods.map((period) => ({
       <tr><td style="padding:16px 28px 8px">
         <table role="presentation" style="width:100%;border-collapse:separate;border-spacing:8px 0">
           <tr>
+            <td style="width:25%;padding:14px 10px;background:#eef8f2;border:1px solid #d8eee0;border-radius:9px;text-align:center"><div style="font-size:22px;font-weight:bold;color:#067647">{{total_inward_components}}</div><div style="font-size:10px;color:#667085;margin-top:5px">COMPONENTS INWARD</div></td>
+            <td style="width:25%;padding:14px 10px;background:#fff7ed;border:1px solid #fce6c8;border-radius:9px;text-align:center"><div style="font-size:22px;font-weight:bold;color:#b54708">{{total_outward_components}}</div><div style="font-size:10px;color:#667085;margin-top:5px">COMPONENTS OUTWARD</div></td>
+            <td style="width:25%;padding:14px 10px;background:#f2f6fb;border:1px solid #e5edf6;border-radius:9px;text-align:center"><div style="font-size:22px;font-weight:bold;color:#17365d">{{total_current_component_stock}}</div><div style="font-size:10px;color:#667085;margin-top:5px">CURRENT COMPONENT STOCK</div></td>
             <td style="width:25%;padding:14px 10px;background:#f2f6fb;border:1px solid #e5edf6;border-radius:9px;text-align:center"><div style="font-size:22px;font-weight:bold;color:#17365d">{{total_challans}}</div><div style="font-size:10px;color:#667085;margin-top:5px">CHALLANS</div></td>
-            <td style="width:25%;padding:14px 10px;background:#f2f6fb;border:1px solid #e5edf6;border-radius:9px;text-align:center"><div style="font-size:22px;font-weight:bold;color:#17365d">{{total_sets}}</div><div style="font-size:10px;color:#667085;margin-top:5px">SETS DISPATCHED</div></td>
-            <td style="width:25%;padding:14px 10px;background:#eef8f2;border:1px solid #d8eee0;border-radius:9px;text-align:center"><div style="font-size:22px;font-weight:bold;color:#067647">{{returned_sets}}</div><div style="font-size:10px;color:#667085;margin-top:5px">SETS RETURNED</div></td>
-            <td style="width:25%;padding:14px 10px;background:#fff7ed;border:1px solid #fce6c8;border-radius:9px;text-align:center"><div style="font-size:22px;font-weight:bold;color:#b54708">{{outstanding_sets}}</div><div style="font-size:10px;color:#667085;margin-top:5px">OUTSTANDING</div></td>
           </tr>
         </table>
       </td></tr>
       <tr><td style="padding:22px 28px 4px">
-        <h2 style="margin:0 0 10px;font-size:14px;color:#17365d">01 &nbsp; COMPONENT-WISE MATERIAL MOVEMENT</h2>
-        <p style="margin:0 0 12px;color:#667085;font-size:11px;line-height:1.5">Component quantities are calculated using the applicable motorcycle and scooter set configuration.</p>
+        <h2 style="margin:0 0 10px;font-size:14px;color:#17365d">01 &nbsp; COMPONENT-WISE MOVEMENT & STOCK</h2>
+        <p style="margin:0 0 12px;color:#667085;font-size:11px;line-height:1.5">Inward and outward quantities are calculated from recorded set movements and vehicle configuration. Current stock is the actual component asset count recorded at this destination.</p>
         <table role="presentation" style="width:100%;border-collapse:collapse">
-          <thead><tr style="background:#17365d;color:#ffffff"><th style="padding:10px;text-align:left;font-size:11px">COMPONENT</th><th style="padding:10px;text-align:right;font-size:11px">DISPATCHED</th><th style="padding:10px;text-align:right;font-size:11px">RETURNED</th><th style="padding:10px;text-align:right;font-size:11px">OUTSTANDING</th></tr></thead>
+          <thead><tr style="background:#17365d;color:#ffffff"><th style="padding:10px;text-align:left;font-size:11px">COMPONENT</th><th style="padding:10px;text-align:right;font-size:11px">INWARD</th><th style="padding:10px;text-align:right;font-size:11px">OUTWARD</th><th style="padding:10px;text-align:right;font-size:11px">CURRENT STOCK</th></tr></thead>
           <tbody>{{component_rows}}</tbody>
         </table>
       </td></tr>
@@ -77,7 +77,7 @@ Sets returned: {{returned_sets}}
 Outstanding sets: {{outstanding_sets}}
 
 COMPONENT-WISE MATERIAL MOVEMENT
-Component | Dispatched | Returned | Outstanding
+Component | Inward | Outward | Current Stock
 {{component_text}}
 
 CHALLAN DETAILS
