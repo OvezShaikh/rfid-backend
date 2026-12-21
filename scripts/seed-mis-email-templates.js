@@ -14,57 +14,79 @@ const templates = periods.map((period) => ({
   event_key: `mis_${period}`,
   name: periodCopy[period].name,
   subject: periodCopy[period].subject,
-  body_html: `<!doctype html><html><body style="margin:0;padding:24px;background:#f3f6fa;font-family:Arial,sans-serif;color:#172b4d">
-    <table role="presentation" style="max-width:720px;margin:0 auto;background:#ffffff;border:1px solid #e4eaf1;border-radius:14px;overflow:hidden;width:100%;border-collapse:separate">
-      <tr><td style="background:#17365d;padding:24px 28px">
-        <img src="cid:unostar-logo" alt="Unostar Value Chain Pvt Ltd" width="190" style="max-width:100%;height:auto;display:block">
-        <p style="margin:22px 0 6px;color:#c8d8ea;font-size:11px;letter-spacing:1.5px;font-weight:bold">CUSTOMER OPERATIONS STATEMENT</p>
-        <h1 style="margin:0;color:#ffffff;font-size:25px;line-height:1.25">{{report_type}}</h1>
-        <p style="margin:9px 0 0;color:#d7e3f0;font-size:13px">{{period_caption}}: {{period_label}}</p>
+  body_html: `<!doctype html><html><body style="margin:0;padding:12px;background:#f3f6fa;font-family:Arial,Helvetica,sans-serif;color:#172b4d">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:680px;margin:0 auto;background:#ffffff;border:1px solid #e4eaf1;border-radius:12px;overflow:hidden;width:100%">
+      <tr><td style="background:#17365d;padding:24px 22px 22px">
+        <img src="cid:unostar-logo" alt="Unostar Value Chain Pvt Ltd" width="176" style="max-width:100%;height:auto;display:block">
+        <p style="margin:20px 0 7px;color:#c8d8ea;font-size:10px;letter-spacing:1.4px;font-weight:bold">CUSTOMER OPERATIONS STATEMENT</p>
+        <h1 style="margin:0;color:#ffffff;font-size:24px;line-height:1.25;font-weight:700">{{report_type}}</h1>
+        <p style="margin:9px 0 0;color:#d7e3f0;font-size:13px;line-height:1.5">{{period_caption}}: <strong>{{period_label}}</strong></p>
       </td></tr>
-      <tr><td style="padding:26px 28px 8px">
-        <p style="margin:0 0 6px;font-size:14px">Dear Customer,</p>
-        <p style="margin:0;color:#475467;font-size:13px;line-height:1.7">Please find your packaging material movement summary for <strong>{{location_name_html}}</strong>.</p>
+      <tr><td style="padding:22px 22px 8px">
+        <p style="margin:0 0 7px;font-size:14px;font-weight:bold;color:#17365d">Dear Customer,</p>
+        <p style="margin:0;color:#475467;font-size:13px;line-height:1.65">Please find below the packaging material movement and stock statement for <strong>{{location_name_html}}</strong>.</p>
       </td></tr>
-      <tr><td style="padding:16px 28px 8px">
-        <table role="presentation" style="width:100%;border-collapse:separate;border-spacing:8px 0">
+      <tr><td style="padding:14px 16px 4px">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:separate;border-spacing:6px">
           <tr>
-            <td style="width:25%;padding:14px 10px;background:#eef8f2;border:1px solid #d8eee0;border-radius:9px;text-align:center"><div style="font-size:22px;font-weight:bold;color:#067647">{{total_inward_components}}</div><div style="font-size:10px;color:#667085;margin-top:5px">COMPONENTS INWARD</div></td>
-            <td style="width:25%;padding:14px 10px;background:#fff7ed;border:1px solid #fce6c8;border-radius:9px;text-align:center"><div style="font-size:22px;font-weight:bold;color:#b54708">{{total_outward_components}}</div><div style="font-size:10px;color:#667085;margin-top:5px">COMPONENTS OUTWARD</div></td>
-            <td style="width:25%;padding:14px 10px;background:#f2f6fb;border:1px solid #e5edf6;border-radius:9px;text-align:center"><div style="font-size:22px;font-weight:bold;color:#17365d">{{total_current_component_stock}}</div><div style="font-size:10px;color:#667085;margin-top:5px">CURRENT COMPONENT STOCK</div></td>
-            <td style="width:25%;padding:14px 10px;background:#f2f6fb;border:1px solid #e5edf6;border-radius:9px;text-align:center"><div style="font-size:22px;font-weight:bold;color:#17365d">{{total_challans}}</div><div style="font-size:10px;color:#667085;margin-top:5px">CHALLANS</div></td>
+            <td width="50%" valign="top" style="width:50%;padding:0 3px 6px 0">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef8f2;border:1px solid #d8eee0;border-radius:9px"><tr><td style="padding:14px 10px;text-align:center"><div style="font-size:25px;line-height:1.2;font-weight:bold;color:#067647">{{total_inward_components}}</div><div style="font-size:10px;line-height:1.4;color:#475467;margin-top:6px;font-weight:bold">COMPONENTS INWARD</div></td></tr></table>
+            </td>
+            <td width="50%" valign="top" style="width:50%;padding:0 0 6px 3px">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fff7ed;border:1px solid #fce6c8;border-radius:9px"><tr><td style="padding:14px 10px;text-align:center"><div style="font-size:25px;line-height:1.2;font-weight:bold;color:#b54708">{{total_outward_components}}</div><div style="font-size:10px;line-height:1.4;color:#475467;margin-top:6px;font-weight:bold">COMPONENTS OUTWARD</div></td></tr></table>
+            </td>
+          </tr>
+          <tr>
+            <td width="50%" valign="top" style="width:50%;padding:0 3px 0 0">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f6fb;border:1px solid #e5edf6;border-radius:9px"><tr><td style="padding:14px 10px;text-align:center"><div style="font-size:25px;line-height:1.2;font-weight:bold;color:#17365d">{{total_current_component_stock}}</div><div style="font-size:10px;line-height:1.4;color:#475467;margin-top:6px;font-weight:bold">CURRENT COMPONENT STOCK</div></td></tr></table>
+            </td>
+            <td width="50%" valign="top" style="width:50%;padding:0 0 0 3px">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f6fb;border:1px solid #e5edf6;border-radius:9px"><tr><td style="padding:14px 10px;text-align:center"><div style="font-size:25px;line-height:1.2;font-weight:bold;color:#17365d">{{total_challans}}</div><div style="font-size:10px;line-height:1.4;color:#475467;margin-top:6px;font-weight:bold">CHALLANS</div></td></tr></table>
+            </td>
           </tr>
         </table>
       </td></tr>
-      <tr><td style="padding:22px 28px 4px">
-        <h2 style="margin:0 0 10px;font-size:14px;color:#17365d">01 &nbsp; COMPONENT-WISE MOVEMENT & STOCK</h2>
-        <p style="margin:0 0 12px;color:#667085;font-size:11px;line-height:1.5">Inward and outward quantities are calculated from recorded set movements and vehicle configuration. Current stock for Pallets, Inserts, Sleeves and Lids is the RFID asset count at this destination. Layer Pads are virtual consumables, calculated from outstanding sets using the same vehicle configuration as containerController (Motorcycle: 2; Scooter: 3).</p>
-        <table role="presentation" style="width:100%;border-collapse:collapse">
-          <thead><tr style="background:#17365d;color:#ffffff"><th style="padding:10px;text-align:left;font-size:11px">COMPONENT</th><th style="padding:10px;text-align:right;font-size:11px">INWARD</th><th style="padding:10px;text-align:right;font-size:11px">OUTWARD</th><th style="padding:10px;text-align:right;font-size:11px">CURRENT STOCK</th></tr></thead>
+      <tr><td style="padding:24px 22px 5px">
+        <h2 style="margin:0 0 11px;padding-bottom:9px;border-bottom:2px solid #e8eef5;font-size:14px;line-height:1.4;color:#17365d">01 &nbsp; COMPONENT MOVEMENT &amp; STOCK</h2>
+        <p style="margin:0 0 14px;color:#667085;font-size:11px;line-height:1.6">Inward and outward quantities are based on recorded set movements and vehicle configuration. Current stock for Pallets, Inserts, Sleeves and Lids reflects the RFID asset count at this destination. Layer Pads are virtual consumables calculated from outstanding sets using the configured vehicle quantities (Motorcycle: 2; Scooter: 3).</p>
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse;table-layout:fixed">
+          <thead><tr style="background:#17365d;color:#ffffff">
+            <th width="34%" style="width:34%;padding:11px 8px;text-align:left;font-size:10px;line-height:1.3;color:#ffffff">COMPONENT</th>
+            <th width="18%" style="width:18%;padding:11px 4px;text-align:right;font-size:10px;line-height:1.3;color:#ffffff">INWARD</th>
+            <th width="18%" style="width:18%;padding:11px 4px;text-align:right;font-size:10px;line-height:1.3;color:#ffffff">OUTWARD</th>
+            <th width="30%" style="width:30%;padding:11px 6px;text-align:right;font-size:10px;line-height:1.3;color:#ffffff">CURRENT STOCK</th>
+          </tr></thead>
           <tbody>{{component_rows}}</tbody>
         </table>
+        <p style="margin:9px 0 0;color:#98a2b3;font-size:10px;line-height:1.5">Quantities are shown in component units.</p>
       </td></tr>
-      <tr><td style="padding:24px 28px 4px">
-        <h2 style="margin:0 0 10px;font-size:14px;color:#17365d">02 &nbsp; CHALLAN DETAILS</h2>
-        <table role="presentation" style="width:100%;border-collapse:collapse">
-          <thead><tr style="background:#f2f6fb;color:#344054"><th style="padding:9px;text-align:left;font-size:10px">CHALLAN NO.</th><th style="padding:9px;text-align:left;font-size:10px">VEHICLE</th><th style="padding:9px;text-align:right;font-size:10px">SETS</th><th style="padding:9px;text-align:left;font-size:10px">ACKNOWLEDGEMENT</th><th style="padding:9px;text-align:left;font-size:10px">DATE</th></tr></thead>
+      <tr><td style="padding:24px 22px 5px">
+        <h2 style="margin:0 0 11px;padding-bottom:9px;border-bottom:2px solid #e8eef5;font-size:14px;line-height:1.4;color:#17365d">02 &nbsp; CHALLAN DETAILS</h2>
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse;table-layout:fixed">
+          <thead><tr style="background:#f2f6fb;color:#344054">
+            <th width="23%" style="width:23%;padding:9px 5px;text-align:left;font-size:9px;line-height:1.3">CHALLAN NO.</th>
+            <th width="22%" style="width:22%;padding:9px 4px;text-align:left;font-size:9px;line-height:1.3">VEHICLE</th>
+            <th width="10%" style="width:10%;padding:9px 3px;text-align:right;font-size:9px;line-height:1.3">SETS</th>
+            <th width="25%" style="width:25%;padding:9px 4px;text-align:left;font-size:9px;line-height:1.3">ACK STATUS</th>
+            <th width="20%" style="width:20%;padding:9px 4px;text-align:left;font-size:9px;line-height:1.3">DATE</th>
+          </tr></thead>
           <tbody>{{challan_rows}}</tbody>
         </table>
       </td></tr>
-      <tr><td style="padding:22px 28px 4px">
-        <h2 style="margin:0 0 10px;font-size:14px;color:#17365d">03 &nbsp; CURRENT STATUS & REMARKS</h2>
-        <table role="presentation" style="width:100%;border-collapse:collapse">
-          <tr><td style="padding:8px 10px;border-bottom:1px solid #eaecf0;font-size:12px;color:#475467">Pending acknowledgements</td><td style="padding:8px 10px;border-bottom:1px solid #eaecf0;text-align:right;font-weight:bold;font-size:12px">{{pending_challans}}</td></tr>
-          <tr><td style="padding:8px 10px;border-bottom:1px solid #eaecf0;font-size:12px;color:#475467">Overdue challans (&gt;24 hours)</td><td style="padding:8px 10px;border-bottom:1px solid #eaecf0;text-align:right;font-weight:bold;font-size:12px">{{overdue_challans}}</td></tr>
-          <tr><td style="padding:8px 10px;font-size:12px;color:#475467">Exceptions recorded</td><td style="padding:8px 10px;text-align:right;font-weight:bold;font-size:12px">{{exceptions}}</td></tr>
-          <tr><td style="padding:8px 10px;font-size:12px;color:#475467">Average turnaround time</td><td style="padding:8px 10px;text-align:right;font-weight:bold;font-size:12px">{{avg_turnaround_hours}} hours</td></tr>
+      <tr><td style="padding:24px 22px 22px">
+        <h2 style="margin:0 0 11px;padding-bottom:9px;border-bottom:2px solid #e8eef5;font-size:14px;line-height:1.4;color:#17365d">03 &nbsp; CURRENT STATUS &amp; REMARKS</h2>
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;border-collapse:collapse">
+          <tr><td style="padding:11px 10px;border-bottom:1px solid #eaecf0;font-size:12px;line-height:1.4;color:#475467">Pending acknowledgements</td><td style="padding:11px 10px;border-bottom:1px solid #eaecf0;text-align:right;font-weight:bold;font-size:13px;color:#17365d">{{pending_challans}}</td></tr>
+          <tr><td style="padding:11px 10px;border-bottom:1px solid #eaecf0;font-size:12px;line-height:1.4;color:#475467">Overdue challans (&gt;24 hours)</td><td style="padding:11px 10px;border-bottom:1px solid #eaecf0;text-align:right;font-weight:bold;font-size:13px;color:#17365d">{{overdue_challans}}</td></tr>
+          <tr><td style="padding:11px 10px;border-bottom:1px solid #eaecf0;font-size:12px;line-height:1.4;color:#475467">Exceptions recorded</td><td style="padding:11px 10px;border-bottom:1px solid #eaecf0;text-align:right;font-weight:bold;font-size:13px;color:#17365d">{{exceptions}}</td></tr>
+          <tr><td style="padding:11px 10px;font-size:12px;line-height:1.4;color:#475467">Average turnaround time</td><td style="padding:11px 10px;text-align:right;font-weight:bold;font-size:13px;color:#17365d">{{avg_turnaround_hours}} hrs</td></tr>
         </table>
-        <p style="margin:12px 0 0;padding:12px 14px;background:#f8fafc;border-left:3px solid #5b8db8;color:#475467;font-size:12px;line-height:1.6">{{remarks}}</p>
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;margin-top:14px;background:#f5f8fc;border-left:3px solid #5b8db8"><tr><td style="padding:13px 14px;color:#475467;font-size:12px;line-height:1.6"><strong style="color:#17365d">Operational remarks</strong><br>{{remarks}}</td></tr></table>
       </td></tr>
-      <tr><td style="padding:26px 28px;background:#f8fafc;border-top:1px solid #eaecf0;color:#667085;font-size:11px;line-height:1.6">
-        Regards,<br><strong style="color:#17365d">UnoTrace Team</strong><br>Unostar Value Chain Pvt. Ltd.<br><br>This is an automatically generated customer-specific operational report. It contains information for the above destination only.
+      <tr><td style="padding:22px;background:#f8fafc;border-top:1px solid #eaecf0;color:#667085;font-size:11px;line-height:1.7">
+        Regards,<br><strong style="color:#17365d;font-size:13px">UnoTrace Team</strong><br>Unostar Value Chain Pvt. Ltd.<br><br><span style="font-size:10px;color:#98a2b3">This is an automatically generated customer-specific operational report. It contains information for the above destination only.</span>
       </td></tr>
-    </table></body></html>`,
+    </table></body></html>` ,
   body_text: `${periodCopy[period].heading}
 
 Customer / Destination: {{location_name}}
