@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const { buildWorkbook } = require('../services/misReportService');
 
 function validDate(value) {
   return /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
@@ -113,5 +114,35 @@ exports.getDashboard = async (req, res) => {
   } catch (error) {
     console.error('[MIS] dashboard query failed:', error);
     res.status(500).json({ error: 'Unable to generate MIS dashboard' });
+  }
+};
+
+
+exports.getWorkbook = async (req, res) => {
+  try {
+    const period = String(req.query.period || 'daily').toLowerCase();
+    if (!['daily', 'week', 'month', 'year'].includes(period)) {
+      return res.status(400).json({ error: 'period must be daily, week, month, or year' });
+    }
+
+    let referenceDate = new Date();
+    if (req.query.date !== undefined) {
+      if (!validDate(req.query.date)) {
+        return res.status(400).json({ error: 'date must use YYYY-MM-DD format' });
+      }
+      referenceDate = new Date(String(req.query.date) + 'T12:00:00');
+      if (Number.isNaN(referenceDate.getTime())) {
+        return res.status(400).json({ error: 'Invalid report date' });
+      }
+    }
+
+    const report = await buildWorkbook(period, referenceDate);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="UnoTrace-MIS-' + period + '.xlsx"');
+    res.setHeader('Content-Length', report.buffer.length);
+    return res.send(report.buffer);
+  } catch (error) {
+    console.error('[MIS] workbook generation failed:', error);
+    return res.status(500).json({ error: 'Unable to generate MIS workbook' });
   }
 };
