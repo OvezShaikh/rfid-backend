@@ -117,6 +117,23 @@ async function buildWorkbook(period, referenceDate = new Date()) {
     'SELECT l.location_name, comp.type AS component_type, COUNT(comp.asset_id) AS quantity FROM components comp JOIN locations l ON l.id = comp.current_location_id GROUP BY l.id, l.location_name, comp.type ORDER BY l.location_name, comp.type',
     []
   );
+  const [componentLocations] = await db.query('SELECT id, location_name FROM locations ORDER BY location_name');
+  const [dcByLocation] = await db.query('SELECT from_location_id AS location_id, COUNT(DISTINCT id) AS dc_generated FROM delivery_challans WHERE created_at BETWEEN ? AND ? GROUP BY from_location_id', [start, end]);
+  const [componentMovementRows] = await db.query("SELECT CAST(JSON_UNQUOTE(JSON_EXTRACT(al.details, '$.moved_from_location_id')) AS UNSIGNED) AS from_location_id, CAST(JSON_UNQUOTE(JSON_EXTRACT(al.details, '$.location_id')) AS UNSIGNED) AS to_location_id, comp.type AS component_type, COUNT(DISTINCT al.id) AS quantity FROM audit_logs al JOIN components comp ON comp.asset_id = al.entity_id WHERE al.action_type IN ('DISPATCHED', 'RETURNED') AND al.created_at BETWEEN ? AND ? GROUP BY from_location_id, to_location_id, comp.type", [start, end]);
+  const [layerPadMovementRows] = await db.query("SELECT CAST(JSON_UNQUOTE(JSON_EXTRACT(al.details, '$.moved_from_location_id')) AS UNSIGNED) AS from_location_id, CAST(JSON_UNQUOTE(JSON_EXTRACT(al.details, '$.location_id')) AS UNSIGNED) AS to_location_id, c.vehicle_type, COUNT(DISTINCT JSON_UNQUOTE(JSON_EXTRACT(al.details, '$.set_id'))) AS sets FROM audit_logs al JOIN containers c ON c.set_id = JSON_UNQUOTE(JSON_EXTRACT(al.details, '$.set_id')) WHERE al.action_type IN ('DISPATCHED', 'RETURNED') AND al.created_at BETWEEN ? AND ? GROUP BY from_location_id, to_location_id, c.vehicle_type", [start, end]);
+  const [layerPadStockRows] = await db.query("SELECT current_location_id AS location_id, vehicle_type, COUNT(DISTINCT set_id) AS sets FROM containers WHERE status = 'dispatched' GROUP BY current_location_id, vehicle_type");
+  const structureByLocation = new Map(componentLocations.map(row => [Number(row.id), { location_id: Number(row.id), location_name: row.location_name, dc_generated: 0, components: new Map() }]));
+  const ensureComponent = (locationId, componentType) => { const location = structureByLocation.get(Number(locationId)); if (!location || !componentType) return null; if (!location.components.has(componentType)) location.components.set(componentType, { component_type: componentType, inward: 0, outward: 0, stock: 0 }); return location.components.get(componentType); };
+  dcByLocation.forEach(row => { const location = structureByLocation.get(Number(row.location_id)); if (location) location.dc_generated = Number(row.dc_generated || 0); });
+  stockRows.forEach(row => { const location = componentLocations.find(item => item.location_name === row.location_name); const component = location && ensureComponent(location.id, row.component_type); if (component) component.stock = Number(row.quantity || 0); });
+  componentMovementRows.forEach(row => { const from = ensureComponent(row.from_location_id, row.component_type); const to = ensureComponent(row.to_location_id, row.component_type); if (from) from.outward += Number(row.quantity || 0); if (to) to.inward += Number(row.quantity || 0); });
+  const padsPerVehicle = { motorcycle: 2, scooter: 3 };
+  layerPadMovementRows.forEach(row => { const quantity = Number(row.sets || 0) * (padsPerVehicle[String(row.vehicle_type || '').trim().toLowerCase()] || 0); const from = ensureComponent(row.from_location_id, 'Layer Pad'); const to = ensureComponent(row.to_location_id, 'Layer Pad'); if (from) from.outward += quantity; if (to) to.inward += quantity; });
+  layerPadStockRows.forEach(row => { const quantity = Number(row.sets || 0) * (padsPerVehicle[String(row.vehicle_type || '').trim().toLowerCase()] || 0); const component = ensureComponent(row.location_id, 'Layer Pad'); if (component) component.stock += quantity; });
+  const componentStructureRows = [...structureByLocation.values()].flatMap(location => [...location.components.values()].map(component => ({ location_name: location.location_name, dc_generated: location.dc_generated, component_type: component.component_type, inward: component.inward, outward: component.outward, stock: component.stock })));
+  const componentTotals = componentStructureRows.reduce((totals, row) => { totals.inward += Number(row.inward || 0); totals.outward += Number(row.outward || 0); totals.stock += Number(row.stock || 0); return totals; }, { inward: 0, outward: 0, stock: 0 });
+  const componentSummary = ['Pallet', 'Insert', 'Sleeve', 'Lid', 'Layer Pad'].map(type => { const rows = componentStructureRows.filter(row => row.component_type.toLowerCase() === type.toLowerCase()); return { component_type: type === 'Pallet' ? 'Pallets' : type === 'Insert' ? 'Inserts' : type === 'Sleeve' ? 'Sleeves' : type === 'Lid' ? 'Lids' : 'Layer Pads', inward: rows.reduce((sum, row) => sum + Number(row.inward || 0), 0), outward: rows.reduce((sum, row) => sum + Number(row.outward || 0), 0), stock: rows.reduce((sum, row) => sum + Number(row.stock || 0), 0) }; });
+  const dcGeneratedTotal = dcByLocation.reduce((sum, row) => sum + Number(row.dc_generated || 0), 0);
   const [dailyRows] = await db.query(
     'SELECT DATE(dc.created_at) AS day, COUNT(DISTINCT dc.id) AS challans, COUNT(cs.set_id) AS sets FROM delivery_challans dc LEFT JOIN challan_sets cs ON cs.challan_id = dc.id WHERE dc.created_at BETWEEN ? AND ? GROUP BY DATE(dc.created_at) ORDER BY day',
     [start, end]
@@ -150,7 +167,7 @@ async function buildWorkbook(period, referenceDate = new Date()) {
   summary.getRow(2).height = 22;
 
   const kpis = [
-    ['DELIVERY CHALLANS', Number(dispatch && dispatch.challans || 0)],
+    ['DCs GENERATED', Number(dispatch && dispatch.challans || 0)],
     ['SETS DISPATCHED', Number(dispatch && dispatch.sets || 0)],
     ['SETS RETURNED', Number(returns && returns.returned_sets || 0)],
     ['OUTSTANDING SETS', Number(outstanding && outstanding.total || 0)],
@@ -213,28 +230,43 @@ async function buildWorkbook(period, referenceDate = new Date()) {
   });
   [10,11,12,14,15,16].forEach(row => { summary.getRow(row).height = row === 10 || row === 14 ? 28 : 22; });
   summary.mergeCells('A18:L18');
-  summary.getCell('A18').value = 'VISUAL ANALYSIS';
+  summary.getCell('A18').value = 'COMPONENT MOVEMENT & CURRENT STOCK';
   summary.getCell('A18').font = { bold: true, size: 12, color: { argb: white } };
   summary.getCell('A18').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: navy } };
-  summary.mergeCells('A19:L19');
-  summary.getCell('A19').value = 'Charts are linked to the detailed worksheet data and refresh when the workbook is regenerated.';
-  summary.getCell('A19').font = { italic: true, size: 9, color: { argb: '667085' } };
-
+  const componentHeaders = ['COMPONENT', 'INWARD', 'OUTWARD', 'CURRENT STOCK'];
+  ['A19','D19','G19','J19'].forEach((address, index) => { summary.mergeCells(19, [1,4,7,10][index], 19, [3,6,9,12][index]); const cell = summary.getCell(address); cell.value = componentHeaders[index]; cell.font = { bold: true, size: 9, color: { argb: white } }; cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: '344054' } }; cell.alignment = { horizontal: 'center', vertical: 'middle' }; });
+  componentSummary.forEach((item, index) => { const row = 20 + index; const values = [item.component_type, item.inward, item.outward, item.stock]; [1,4,7,10].forEach((col, i) => { summary.mergeCells(row, col, row, col + 2); const cell = summary.getCell(row, col); cell.value = values[i]; cell.alignment = { horizontal: i === 0 ? 'left' : 'center', vertical: 'middle' }; cell.font = { size: 10, bold: i === 3, color: { argb: i === 3 ? navy : '344054' } }; cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: index % 2 ? 'F8FAFC' : white } }; cell.border = { top: border, bottom: border, left: border, right: border }; }); summary.getRow(row).height = 22; });
+  summary.mergeCells('A25:L25'); summary.getCell('A25').value = 'TOTAL MOVEMENT | Inward: ' + componentTotals.inward.toLocaleString('en-IN') + ' | Outward: ' + componentTotals.outward.toLocaleString('en-IN') + ' | Current stock: ' + componentTotals.stock.toLocaleString('en-IN') + ' | DCs generated: ' + dcGeneratedTotal.toLocaleString('en-IN'); summary.getCell('A25').font = { bold: true, size: 10, color: { argb: navy } }; summary.getCell('A25').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: blue } }; summary.getCell('A25').alignment = { horizontal: 'center', vertical: 'middle' }; summary.getRow(25).height = 26;
+  summary.mergeCells('A26:L26'); summary.getCell('A26').value = 'Layer Pads are virtual consumables calculated from vehicle configuration and excluded from the physical RFID stock chart.'; summary.getCell('A26').font = { italic: true, size: 9, color: { argb: '667085' } }; summary.getCell('A26').alignment = { wrapText: true, vertical: 'middle' }; summary.getRow(26).height = 24;
+  summary.mergeCells('A28:L28'); summary.getCell('A28').value = 'MANAGEMENT INSIGHTS'; summary.getCell('A28').font = { bold: true, size: 12, color: { argb: white } }; summary.getCell('A28').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: navy } };
+  summary.mergeCells('A29:F30'); summary.mergeCells('G29:L30');
+  summary.getCell('A29').value = 'OPERATIONAL POSITION\n' + Number(dispatch && dispatch.challans || 0) + ' DCs generated; ' + Number(dispatch && dispatch.sets || 0) + ' sets dispatched; ' + Number(returns && returns.returned_sets || 0) + ' sets returned; ' + Number(outstanding && outstanding.total || 0) + ' sets outstanding.';
+  summary.getCell('G29').value = 'ATTENTION REQUIRED\n' + Number(exceptions && exceptions.total || 0) + ' exceptions; ' + Number(overdue && overdue.total || 0) + ' overdue challans; ' + pendingAcknowledgements + ' pending acknowledgements.';
+  ['A29','G29'].forEach(address => { const cell = summary.getCell(address); cell.font = { size: 10, color: { argb: '344054' } }; cell.alignment = { wrapText: true, vertical: 'middle' }; cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: pale } }; cell.border = { top: border, bottom: border, left: border, right: border }; });
+  [29,30].forEach(row => { summary.getRow(row).height = 28; });
+  summary.views = [{ state: 'normal', showGridLines: false, zoomScale: 85 }];
+  summary.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
+  summary.pageSetup.margins = { left: 0.25, right: 0.25, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 };
+  summary.headerFooter = { oddFooter: '&CUnoTrace | Confidential Business Report | Page &P of &N' };
   const addSheet = (name, rows, headers) => {
     const sheet = workbook.addWorksheet(name);
     sheet.addRow(headers);
     sheet.addRows(rows.map(row => headers.map(key => row[key] == null ? '' : row[key])));
-    sheet.getRow(1).font = { bold: true, color: { argb: white } };
+    sheet.getRow(1).height = 28;
+    sheet.getRow(1).font = { bold: true, size: 10, color: { argb: white } };
     sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: navy } };
-    sheet.views = [{ state: 'frozen', ySplit: 1 }];
+    sheet.getRow(1).alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+    sheet.views = [{ state: 'frozen', ySplit: 1, showGridLines: false, zoomScale: 90 }];
     sheet.autoFilter = { from: 'A1', to: { row: Math.max(1, sheet.rowCount), column: headers.length } };
-    sheet.columns = headers.map(key => ({ header: key, key, width: Math.max(16, key.length + 5) }));
+    sheet.columns = headers.map(key => ({ header: key, key, width: Math.min(32, Math.max(16, key.length + 7)) }));
+    for (let rowIndex = 2; rowIndex <= sheet.rowCount; rowIndex++) { const row = sheet.getRow(rowIndex); row.height = 22; row.eachCell(cell => { cell.font = { size: 10, color: { argb: '344054' } }; cell.alignment = { vertical: 'middle' }; cell.border = { bottom: { style: 'hair', color: { argb: 'E4E7EC' } } }; if (rowIndex % 2 === 0) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'F8FAFC' } }; }); }
     return sheet;
   };
   addSheet('Customer Summary', customerRows, ['customer', 'challans', 'sets']);
   addSheet('Location Stock', stockRows, ['location_name', 'component_type', 'quantity']);
   addSheet('Daily Dispatch', dailyRows, ['day', 'challans', 'sets']);
   addSheet('Challan Register', challanRows, ['challan_no', 'from_location', 'to_location', 'vehicle_no', 'sets', 'status', 'acknowledgement_status', 'created_at']);
+  addSheet('Component Structure', componentStructureRows, ['location_name', 'dc_generated', 'component_type', 'inward', 'outward', 'stock']);
 
   const chartData = workbook.addWorksheet('Chart Data');
   chartData.state = 'veryHidden';
@@ -269,11 +301,11 @@ async function buildWorkbook(period, referenceDate = new Date()) {
   const dailyEnd = dailyStart + Math.max(1, dailyRows.length) - 1;
   const ackStart = dailyEnd + 3;
   const ackEnd = ackStart + Math.max(1, Object.keys(ackCounts).length) - 1;
-  chartSpecs.push({ type: 'pie', title: 'Dispatch Share by Customer', sheet: 'Executive Summary', categories: '\'Chart Data\'!$A$2:$A$' + customerEnd, series: [{ name: 'Dispatched Sets', ref: '\'Chart Data\'!$B$2:$B$' + customerEnd }], anchor: { col: 0, row: 21 }, width: 520, height: 300, dataLabels: true, legend: 'r' });
-  chartSpecs.push({ type: 'bar', title: 'Current Stock by Location', sheet: 'Executive Summary', categories: '\'Chart Data\'!$A$' + locationStart + ':$A$' + locationEnd, series: [{ name: 'Components', ref: '\'Chart Data\'!$B$' + locationStart + ':$B$' + locationEnd }], anchor: { col: 7, row: 21 }, width: 520, height: 300, dataLabels: true, legend: false, horizontal: true });
-  chartSpecs.push({ type: 'doughnut', title: 'Current Stock by Component Type', sheet: 'Executive Summary', categories: '\'Chart Data\'!$A$' + componentStart + ':$A$' + componentEnd, series: [{ name: 'Components', ref: '\'Chart Data\'!$B$' + componentStart + ':$B$' + componentEnd }], anchor: { col: 0, row: 37 }, width: 520, height: 300, dataLabels: true, legend: 'r' });
-  chartSpecs.push({ type: 'line', title: 'Daily Dispatch Trend', sheet: 'Executive Summary', categories: '\'Chart Data\'!$A$' + dailyStart + ':$A$' + dailyEnd, series: [{ name: 'Sets', ref: '\'Chart Data\'!$B$' + dailyStart + ':$B$' + dailyEnd }, { name: 'Challans', ref: '\'Chart Data\'!$C$' + dailyStart + ':$C$' + dailyEnd }], anchor: { col: 7, row: 37 }, width: 520, height: 300, legend: 'b' });
-  chartSpecs.push({ type: 'pie', title: 'Challan Acknowledgement Status', sheet: 'Executive Summary', categories: '\'Chart Data\'!$A$' + ackStart + ':$A$' + ackEnd, series: [{ name: 'Challans', ref: '\'Chart Data\'!$B$' + ackStart + ':$B$' + ackEnd }], anchor: { col: 0, row: 53 }, width: 520, height: 300, dataLabels: true, legend: 'r' });
+  chartSpecs.push({ type: 'pie', title: 'Dispatch Share by Customer', sheet: 'Executive Summary', categories: '\'Chart Data\'!$A$2:$A$' + customerEnd, series: [{ name: 'Dispatched Sets', ref: '\'Chart Data\'!$B$2:$B$' + customerEnd }], anchor: { col: 0, row: 32 }, width: 520, height: 300, dataLabels: true, legend: 'r' });
+  chartSpecs.push({ type: 'bar', title: 'Current Stock by Location', sheet: 'Executive Summary', categories: '\'Chart Data\'!$A$' + locationStart + ':$A$' + locationEnd, series: [{ name: 'Components', ref: '\'Chart Data\'!$B$' + locationStart + ':$B$' + locationEnd }], anchor: { col: 7, row: 32 }, width: 520, height: 300, dataLabels: true, legend: false, horizontal: true });
+  chartSpecs.push({ type: 'doughnut', title: 'Physical RFID Stock by Component Type', sheet: 'Executive Summary', categories: '\'Chart Data\'!$A$' + componentStart + ':$A$' + componentEnd, series: [{ name: 'Components', ref: '\'Chart Data\'!$B$' + componentStart + ':$B$' + componentEnd }], anchor: { col: 0, row: 48 }, width: 520, height: 300, dataLabels: true, legend: 'r' });
+  chartSpecs.push({ type: 'line', title: 'Daily Dispatch Trend', sheet: 'Executive Summary', categories: '\'Chart Data\'!$A$' + dailyStart + ':$A$' + dailyEnd, series: [{ name: 'Sets', ref: '\'Chart Data\'!$B$' + dailyStart + ':$B$' + dailyEnd }, { name: 'Challans', ref: '\'Chart Data\'!$C$' + dailyStart + ':$C$' + dailyEnd }], anchor: { col: 7, row: 48 }, width: 520, height: 300, legend: 'b' });
+  chartSpecs.push({ type: 'pie', title: 'Challan Acknowledgement Status', sheet: 'Executive Summary', categories: '\'Chart Data\'!$A$' + ackStart + ':$A$' + ackEnd, series: [{ name: 'Challans', ref: '\'Chart Data\'!$B$' + ackStart + ':$B$' + ackEnd }], anchor: { col: 0, row: 64 }, width: 520, height: 300, dataLabels: true, legend: 'r' });
   buffer = await addCharts(buffer, chartSpecs);
   const check = await validate(buffer);
   if (!check.valid) throw new Error('MIS workbook chart validation failed: ' + (check.errors || []).join('; '));
