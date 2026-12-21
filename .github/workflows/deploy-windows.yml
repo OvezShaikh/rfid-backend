@@ -85,10 +85,10 @@ jobs:
 
             $dependencyWorkingChanges = @(Invoke-Git -GitArgs @('status', '--porcelain', '--', 'node_modules', 'package-lock.json'))
             if ($dependencyWorkingChanges.Count -gt 0) {
-              $previousStashOutput = @(Invoke-Git -GitArgs @('rev-parse', '--verify', 'refs/stash'))
+              $previousStashOutput = @(Invoke-Git -GitArgs @('stash', 'list', '-1', '--format=%H'))
               $previousStash = [string]::Join('', [string[]]$previousStashOutput).Trim()
               Invoke-Git -GitArgs @('stash', 'push', '--include-untracked', '-m', 'UnoTrace CD preserved local server dependencies', '--', 'node_modules', 'package-lock.json') | Out-Null
-              $stashOutput = @(Invoke-Git -GitArgs @('rev-parse', '--verify', 'refs/stash'))
+              $stashOutput = @(Invoke-Git -GitArgs @('stash', 'list', '-1', '--format=%H'))
               $stashOid = [string]::Join('', [string[]]$stashOutput).Trim()
               if ([string]::IsNullOrWhiteSpace($stashOid) -or $stashOid -eq $previousStash) {
                 throw 'Could not confirm that local node_modules/package-lock changes were safely preserved in a new Git stash.'
@@ -111,15 +111,15 @@ jobs:
 
             Invoke-Git -GitArgs @('pull', '--ff-only', '--no-progress', 'origin', 'backend-uat') | Out-Null
 
-            if ($dependencyFilesChanged) {
-              Write-Host 'Installing production dependencies without running package lifecycle scripts.'
-              Push-Location $app
-              try {
-                & npm.cmd install --omit=dev --ignore-scripts --no-audit --no-fund
-                if ($LASTEXITCODE -ne 0) { throw "Production dependency installation failed with exit code $LASTEXITCODE." }
-              } finally {
-                Pop-Location
-              }
+            # Always reconcile installed production packages after the local node_modules
+            # working changes have been preserved and the UAT source has been fast-forwarded.
+            Write-Host 'Installing production dependencies without running package lifecycle scripts.'
+            Push-Location $app
+            try {
+              & npm.cmd install --omit=dev --ignore-scripts --no-audit --no-fund
+              if ($LASTEXITCODE -ne 0) { throw "Production dependency installation failed with exit code $LASTEXITCODE." }
+            } finally {
+              Pop-Location
             }
 
             if ($stashCreated) {
