@@ -316,15 +316,33 @@ function componentTotals(rows, configs) {
   return totals;
 }
 
-function componentRowsHtml(dispatched, returned, outstanding) {
-  return ['Pallets', 'Inserts', 'Sleeves', 'Lids', 'Layer Pads'].map(name =>
-    '<tr><td style="padding:10px;border-bottom:1px solid #eaecf0;font-size:13px">' + name + '</td>' +
-    '<td style="padding:10px;text-align:right;border-bottom:1px solid #eaecf0;font-size:13px">' + (dispatched[name] || 0) + '</td>' +
-    '<td style="padding:10px;text-align:right;border-bottom:1px solid #eaecf0;font-size:13px">' + (returned[name] || 0) + '</td>' +
-    '<td style="padding:10px;text-align:right;border-bottom:1px solid #eaecf0;font-size:13px;font-weight:bold">' + (outstanding[name] || 0) + '</td></tr>'
-  ).join('');
+function normalizeComponentName(value) {
+  const normalized = String(value || '').trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
+  if (/^pallets?$/.test(normalized)) return 'Pallets';
+  if (/^inserts?$/.test(normalized)) return 'Inserts';
+  if (/^sleeves?$/.test(normalized)) return 'Sleeves';
+  if (/^lids?$/.test(normalized)) return 'Lids';
+  if (/^(layer ?pads?|pads?)$/.test(normalized)) return 'Layer Pads';
+  return null;
 }
 
+function componentStockTotals(rows) {
+  const totals = { Pallets: 0, Inserts: 0, Sleeves: 0, Lids: 0, 'Layer Pads': 0 };
+  rows.forEach(row => {
+    const name = normalizeComponentName(row.component_type);
+    if (name) totals[name] += Number(row.quantity || 0);
+  });
+  return totals;
+}
+
+function componentRowsHtml(inward, outward, currentStock) {
+  return ['Pallets', 'Inserts', 'Sleeves', 'Lids', 'Layer Pads'].map(name =>
+    '<tr><td style="padding:10px;border-bottom:1px solid #eaecf0;font-size:13px">' + name + '</td>' +
+    '<td style="padding:10px;text-align:right;border-bottom:1px solid #eaecf0;font-size:13px;color:#067647">' + (inward[name] || 0) + '</td>' +
+    '<td style="padding:10px;text-align:right;border-bottom:1px solid #eaecf0;font-size:13px;color:#b54708">' + (outward[name] || 0) + '</td>' +
+    '<td style="padding:10px;text-align:right;border-bottom:1px solid #eaecf0;font-size:13px;font-weight:bold">' + (currentStock[name] || 0) + '</td></tr>'
+  ).join('');
+}
 function challanRowsHtml(rows) {
   if (!rows.length) return '<tr><td colspan="5" style="padding:12px;color:#667085;font-size:13px">No challans were created during this reporting period.</td></tr>';
   return rows.map(row => {
@@ -354,6 +372,10 @@ async function buildCustomerReport(location, period, range, configs) {
     'SELECT c.vehicle_type, COUNT(DISTINCT c.set_id) AS sets FROM containers c WHERE c.status = \'dispatched\' AND c.current_location_id = ? GROUP BY c.vehicle_type',
     [locationId]
   );
+  const [componentStockRows] = await db.query(
+    'SELECT comp.type AS component_type, COUNT(comp.asset_id) AS quantity FROM components comp WHERE comp.current_location_id = ? GROUP BY comp.type',
+    [locationId]
+  );
   const [challans] = await db.query(
     'SELECT dc.id, dc.challan_no, dc.vehicle_no, dc.status, dc.created_at, COUNT(DISTINCT cs.set_id) AS sets, COALESCE(ack.status, \'pending\') AS acknowledgement_status FROM delivery_challans dc LEFT JOIN challan_sets cs ON cs.challan_id = dc.id LEFT JOIN challan_acknowledgements ack ON ack.challan_id = dc.id WHERE dc.to_location_id = ? AND dc.created_at BETWEEN ? AND ? GROUP BY dc.id, dc.challan_no, dc.vehicle_no, dc.status, dc.created_at, ack.status ORDER BY dc.created_at DESC',
     [locationId, start, end]
@@ -378,6 +400,10 @@ async function buildCustomerReport(location, period, range, configs) {
   const dispatchedComponents = componentTotals(dispatchByVehicle, configs);
   const returnedComponents = componentTotals(returnByVehicle, configs);
   const outstandingComponents = componentTotals(outstandingByVehicle, configs);
+  const currentStockComponents = componentStockTotals(componentStockRows);
+  const totalInwardComponents = Object.values(dispatchedComponents).reduce((sum, value) => sum + value, 0);
+  const totalOutwardComponents = Object.values(returnedComponents).reduce((sum, value) => sum + value, 0);
+  const totalCurrentComponentStock = Object.values(currentStockComponents).reduce((sum, value) => sum + value, 0);
   const pendingChallans = challans.filter(row => String(row.acknowledgement_status || '').toLowerCase() !== 'acknowledged').length;
   const remarks = [];
   if (pendingChallans) remarks.push(pendingChallans + ' challan(s) require acknowledgement.');
@@ -395,8 +421,11 @@ async function buildCustomerReport(location, period, range, configs) {
     overdue_challans: Number(overdue && overdue.total || 0),
     pending_challans: pendingChallans,
     avg_turnaround_hours: Number(turnaround && turnaround.avg_hours || 0).toFixed(1),
-    component_rows: componentRowsHtml(dispatchedComponents, returnedComponents, outstandingComponents),
-    component_text: ['Pallets: ' + dispatchedComponents.Pallets + ' | ' + returnedComponents.Pallets + ' | ' + outstandingComponents.Pallets, 'Inserts: ' + dispatchedComponents.Inserts + ' | ' + returnedComponents.Inserts + ' | ' + outstandingComponents.Inserts, 'Sleeves: ' + dispatchedComponents.Sleeves + ' | ' + returnedComponents.Sleeves + ' | ' + outstandingComponents.Sleeves, 'Lids: ' + dispatchedComponents.Lids + ' | ' + returnedComponents.Lids + ' | ' + outstandingComponents.Lids, 'Layer Pads: ' + dispatchedComponents['Layer Pads'] + ' | ' + returnedComponents['Layer Pads'] + ' | ' + outstandingComponents['Layer Pads']].join('\n'),
+    total_inward_components: totalInwardComponents,
+    total_outward_components: totalOutwardComponents,
+    total_current_component_stock: totalCurrentComponentStock,
+    component_rows: componentRowsHtml(dispatchedComponents, returnedComponents, currentStockComponents),
+    component_text: ['Pallets: ' + dispatchedComponents.Pallets + ' | ' + returnedComponents.Pallets + ' | ' + currentStockComponents.Pallets, 'Inserts: ' + dispatchedComponents.Inserts + ' | ' + returnedComponents.Inserts + ' | ' + currentStockComponents.Inserts, 'Sleeves: ' + dispatchedComponents.Sleeves + ' | ' + returnedComponents.Sleeves + ' | ' + currentStockComponents.Sleeves, 'Lids: ' + dispatchedComponents.Lids + ' | ' + returnedComponents.Lids + ' | ' + currentStockComponents.Lids, 'Layer Pads: ' + dispatchedComponents['Layer Pads'] + ' | ' + returnedComponents['Layer Pads'] + ' | ' + currentStockComponents['Layer Pads']].join('\\n'),
     challan_rows: challanRowsHtml(challans),
     challan_text: challans.map(row => row.challan_no + ' | ' + (row.vehicle_no || '-') + ' | ' + Number(row.sets || 0) + ' sets | ' + (String(row.acknowledgement_status || '').toLowerCase() === 'acknowledged' ? 'Acknowledged' : 'Pending') + ' | ' + formatDate(new Date(row.created_at))).join('\\n') || 'No challans for this reporting period.',
     remarks: remarks.join(' '),
