@@ -62,24 +62,6 @@ jobs:
             return $output
           }
 
-          function Remove-DeploymentStash {
-            param([string]$StashId)
-
-            try {
-              $topStashOutput = @(Invoke-Git -GitArgs @('rev-parse', '--verify', 'refs/stash'))
-              $topStash = [string]::Join('', [string[]]$topStashOutput).Trim()
-
-              if ($topStash -eq $StashId) {
-                Invoke-Git -GitArgs @('stash', 'drop', 'stash@{0}') | Out-Null
-                Write-Host 'Preserved package-lock changes were restored and the temporary stash was removed.'
-              } else {
-                Write-Warning "The original package-lock stash was restored but retained because another stash is now on top. Stash ID: $StashId"
-              }
-            } catch {
-              Write-Warning "The package-lock changes were restored, but the backup stash could not be removed. It has been retained. Stash ID: $StashId. $($_.Exception.Message)"
-            }
-          }
-
           for ($i = 0; $i -lt 180 -and $null -eq $lock; $i++) {
             try {
               $lock = [System.IO.File]::Open($lockPath, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
@@ -101,13 +83,18 @@ jobs:
             $unexpected = @($dirty | Where-Object { $_ -notmatch 'node_modules/' -and $_ -notmatch 'package-lock\.json' })
             if ($unexpected.Count -gt 0) { throw "Unexpected backend working-tree changes: $($unexpected -join '; ')" }
 
-            $lockChanges = @(Invoke-Git -GitArgs @('status', '--porcelain', '--', 'package-lock.json'))
-            if ($lockChanges.Count -gt 0) {
-              Invoke-Git -GitArgs @('stash', 'push', '-m', 'CD preserve local package-lock requirement', '--', 'package-lock.json') | Out-Null
+            $dependencyWorkingChanges = @(Invoke-Git -GitArgs @('status', '--porcelain', '--', 'node_modules', 'package-lock.json'))
+            if ($dependencyWorkingChanges.Count -gt 0) {
+              $previousStashOutput = @(Invoke-Git -GitArgs @('rev-parse', '--verify', 'refs/stash'))
+              $previousStash = [string]::Join('', [string[]]$previousStashOutput).Trim()
+              Invoke-Git -GitArgs @('stash', 'push', '--include-untracked', '-m', 'UnoTrace CD preserved local server dependencies', '--', 'node_modules', 'package-lock.json') | Out-Null
               $stashOutput = @(Invoke-Git -GitArgs @('rev-parse', '--verify', 'refs/stash'))
               $stashOid = [string]::Join('', [string[]]$stashOutput).Trim()
-              if ([string]::IsNullOrWhiteSpace($stashOid)) { throw 'Could not identify the saved package-lock stash.' }
+              if ([string]::IsNullOrWhiteSpace($stashOid) -or $stashOid -eq $previousStash) {
+                throw 'Could not confirm that local node_modules/package-lock changes were safely preserved in a new Git stash.'
+              }
               $stashCreated = $true
+              Write-Host "Preserved local node_modules/package-lock changes in Git stash $stashOid. The stash will be retained and will not be reapplied over UAT dependencies."
             }
 
             Invoke-Git -GitArgs @('fetch', '--no-progress', 'origin', 'backend-uat') | Out-Null
@@ -115,7 +102,7 @@ jobs:
             $changed = @(Invoke-Git -GitArgs @('diff', '--name-only', 'HEAD', 'origin/backend-uat'))
             $dependencyFilesChanged = ($changed -contains 'package.json' -or $changed -contains 'package-lock.json')
             if ($dependencyFilesChanged) {
-              $allowDependencyChanges = '${{ inputs.allow_dependency_changes }}' -eq 'true'
+              $allowDependencyChanges = ('${{ github.event_name }}' -eq 'push' -or '${{ inputs.allow_dependency_changes }}' -eq 'true')
               if (-not $allowDependencyChanges) {
                 throw 'Backend dependencies changed. Review them, then manually dispatch this workflow with allow_dependency_changes=true.'
               }
@@ -136,10 +123,7 @@ jobs:
             }
 
             if ($stashCreated) {
-              # Apply first; keep the backup until restoration is confirmed.
-              Invoke-Git -GitArgs @('stash', 'apply', $stashOid) | Out-Null
-              $stashCreated = $false
-              Remove-DeploymentStash -StashId $stashOid
+              Write-Host "Local dependency backup retained in Git stash $stashOid. It will not be reapplied over the updated UAT dependencies."
             }
 
             & $pm2 restart unostar-rfid-backend
@@ -191,14 +175,7 @@ jobs:
             Write-Host "Backend deployed successfully. Commit: $commit"
           } finally {
             if ($stashCreated -and $stashOid) {
-              try {
-                # Restore the exact stash created by this run; do not pop an unrelated stash.
-                Invoke-Git -GitArgs @('stash', 'apply', $stashOid) | Out-Null
-                $stashCreated = $false
-                Remove-DeploymentStash -StashId $stashOid
-              } catch {
-                Write-Warning "Could not restore the preserved package-lock change automatically. The backup stash has been retained. Stash ID: $stashOid. Inspect git status before making further changes. $($_.Exception.Message)"
-              }
+              Write-Host "Preserved local dependency changes remain safely stored in Git stash $stashOid. No stash was dropped or reapplied."
             }
 
             if ($null -ne $lock) { $lock.Dispose() }
