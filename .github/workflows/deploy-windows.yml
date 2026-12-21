@@ -87,14 +87,14 @@ jobs:
             if ($dependencyWorkingChanges.Count -gt 0) {
               $previousStashOutput = @(Invoke-Git -GitArgs @('stash', 'list', '-1', '--format=%H'))
               $previousStash = [string]::Join('', [string[]]$previousStashOutput).Trim()
-              Invoke-Git -GitArgs @('stash', 'push', '--include-untracked', '-m', 'UnoTrace CD preserved local server dependencies', '--', 'node_modules', 'package-lock.json') | Out-Null
+              Invoke-Git -GitArgs @('stash', 'push', '-m', 'UnoTrace CD preserved tracked local server dependencies', '--', 'node_modules', 'package-lock.json') | Out-Null
               $stashOutput = @(Invoke-Git -GitArgs @('stash', 'list', '-1', '--format=%H'))
               $stashOid = [string]::Join('', [string[]]$stashOutput).Trim()
               if ([string]::IsNullOrWhiteSpace($stashOid) -or $stashOid -eq $previousStash) {
                 throw 'Could not confirm that local node_modules/package-lock changes were safely preserved in a new Git stash.'
               }
               $stashCreated = $true
-              Write-Host "Preserved local node_modules/package-lock changes in Git stash $stashOid. The stash will be retained and will not be reapplied over UAT dependencies."
+              Write-Host "Preserved tracked local node_modules/package-lock changes in Git stash $stashOid. Ignored untracked dependency files were left in place; the UAT dependency install will reconcile installed packages."
             }
 
             Invoke-Git -GitArgs @('fetch', '--no-progress', 'origin', 'backend-uat') | Out-Null
@@ -123,7 +123,7 @@ jobs:
             }
 
             if ($stashCreated) {
-              Write-Host "Local dependency backup retained in Git stash $stashOid. It will not be reapplied over the updated UAT dependencies."
+              Write-Host "Tracked local dependency backup retained in Git stash $stashOid. It will not be reapplied over the updated UAT dependencies."
             }
 
             & $pm2 restart unostar-rfid-backend
@@ -175,7 +175,7 @@ jobs:
             Write-Host "Backend deployed successfully. Commit: $commit"
           } finally {
             if ($stashCreated -and $stashOid) {
-              Write-Host "Preserved local dependency changes remain safely stored in Git stash $stashOid. No stash was dropped or reapplied."
+              Write-Host "Preserved tracked local dependency changes remain safely stored in Git stash $stashOid. No stash was dropped or reapplied."
             }
 
             if ($null -ne $lock) { $lock.Dispose() }
