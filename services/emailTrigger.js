@@ -14,9 +14,19 @@ function render(str, vars) {
   });
 }
 
-async function resolveRecipients(locationId) {
+async function resolveRecipients(locationId, options = {}) {
+  const strictLocation = options.strictLocation === true;
+  if (strictLocation && !locationId) return [];
+
   let groups;
-  if (locationId) {
+  if (strictLocation) {
+    [groups] = await db.query(`
+      SELECT g.id, m.email
+      FROM email_groups g
+      LEFT JOIN email_group_members m ON m.group_id = g.id
+      WHERE g.is_active = 1 AND g.location_id = ?
+    `, [locationId]);
+  } else if (locationId) {
     [groups] = await db.query(`
       SELECT g.id, m.email
       FROM email_groups g
@@ -32,16 +42,22 @@ async function resolveRecipients(locationId) {
       WHERE g.is_active = 1
     `);
   }
-  const emails = new Set();
-  groups.forEach((g) => { if (g.email) emails.add(g.email.trim().toLowerCase()); });
 
-  const [legacy] = await db.query(
-    `SELECT setting_value FROM settings WHERE setting_key = 'email_recipients'`
-  );
-  if (legacy.length) {
-    try {
-      JSON.parse(legacy[0].setting_value).forEach((e) => emails.add(String(e).toLowerCase()));
-    } catch (_) {}
+  const emails = new Set();
+  groups.forEach((g) => {
+    if (g.email) emails.add(g.email.trim().toLowerCase());
+  });
+
+  // Customer MIS must never fall back to global legacy recipients.
+  if (!strictLocation) {
+    const [legacy] = await db.query(
+      `SELECT setting_value FROM settings WHERE setting_key = 'email_recipients'`
+    );
+    if (legacy.length) {
+      try {
+        JSON.parse(legacy[0].setting_value).forEach((e) => emails.add(String(e).trim().toLowerCase()));
+      } catch (_) {}
+    }
   }
   return [...emails];
 }
@@ -67,7 +83,7 @@ async function trigger(eventKey, context, options = {}) {
   const tpl = tplRows[0];
 
   const locationId = context.location_id || context.from_location_id || context.to_location_id || null;
-const recipients = await resolveRecipients(locationId);
+const recipients = await resolveRecipients(locationId, { strictLocation: options.locationOnlyRecipients === true });
 
 // ADDITIVE: allow caller to explicitly override recipients (e.g. "Send test email" button).
 // If not provided, behaviour is identical to before.
