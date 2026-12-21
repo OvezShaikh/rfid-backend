@@ -343,7 +343,7 @@ async function buildCustomerReport(location, period, range, configs) {
   const end = mysqlDate(range.end);
   const locationId = location.id;
   const [dispatchByVehicle] = await db.query(
-    'SELECT c.vehicle_type, COUNT(DISTINCT c.set_id) AS sets FROM delivery_challans dc JOIN challan_sets cs ON cs.challan_id = dc.id JOIN containers c ON c.set_id = cs.set_id WHERE dc.to_location_id = ? AND dc.created_at BETWEEN ? AND ? GROUP BY c.vehicle_type',
+    'SELECT c.vehicle_type, COUNT(cs.set_id) AS sets FROM delivery_challans dc JOIN challan_sets cs ON cs.challan_id = dc.id JOIN containers c ON c.set_id = cs.set_id WHERE dc.to_location_id = ? AND dc.created_at BETWEEN ? AND ? GROUP BY c.vehicle_type',
     [locationId, start, end]
   );
   const [returnByVehicle] = await db.query(
