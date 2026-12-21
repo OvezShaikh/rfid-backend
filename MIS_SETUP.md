@@ -19,7 +19,7 @@ After the backend branch is deployed and the backend environment has its normal 
 node scripts/seed-mis-email-templates.js
 ```
 
-This inserts four MIS templates (`mis_daily`, `mis_week`, `mis_month`, `mis_year`) only when they do not already exist. It deliberately does not overwrite the existing RFID email templates, existing MIS template edits, email groups, or recipients.
+This creates or refreshes only the four MIS templates (`mis_daily`, `mis_week`, `mis_month`, `mis_year`). It updates the name, subject, HTML body, and plain-text body for those four MIS rows so the period-specific wording and layout are applied. It does not change non-MIS email templates, email groups, recipients, schedules, or email logs. Run it once after deploying a deliberate MIS template update; do not run it if you want to preserve custom edits to those four MIS templates.
 
 MIS scheduled emails use the existing active email groups and legacy configured recipients, just like the existing report emails. If no matching active template or recipients exist, the email trigger skips sending.
 
