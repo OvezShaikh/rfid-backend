@@ -24,7 +24,7 @@ const templates = periods.map((period) => ({
       </td></tr>
       <tr><td style="padding:26px 28px 8px">
         <p style="margin:0 0 6px;font-size:14px">Dear Customer,</p>
-        <p style="margin:0;color:#475467;font-size:13px;line-height:1.7">Please find your packaging material movement summary for <strong>{{location_name}}</strong>.</p>
+        <p style="margin:0;color:#475467;font-size:13px;line-height:1.7">Please find your packaging material movement summary for <strong>{{location_name_html}}</strong>.</p>
       </td></tr>
       <tr><td style="padding:16px 28px 8px">
         <table role="presentation" style="width:100%;border-collapse:separate;border-spacing:8px 0">
