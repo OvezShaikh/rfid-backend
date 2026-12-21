@@ -8,7 +8,7 @@ This is an additive MIS layer. It does not replace or change RFID scan, dispatch
 - Frontend page: `/mis` (Super Admin and Admin)
 - Executive KPI cards, daily dispatch trend, current component stock by location, destination summary, recent challan register.
 - Admin-only workbook download: `GET /api/mis/workbook?period=daily` (period may be `daily`, `week`, `month`, or `year`; optional `date=YYYY-MM-DD`).
-- Workbook Executive Summary dashboard with KPI cards, detailed summaries of every data sheet, native pie/doughnut/bar/line charts, and the five detailed sheets: Customer Summary, Location Stock, Daily Dispatch, and Challan Register. Chart Data is a hidden support sheet.
+- Workbook Executive Summary dashboard with KPI cards, detailed summaries of every data sheet, native pie/doughnut/bar/line charts, and five visible sheets: Executive Summary, Customer Summary, Location Stock, Daily Dispatch, and Challan Register. Chart Data is a hidden support sheet.
 - Customer-specific scheduled MIS emails: daily, weekly, monthly, yearly. Each location receives only its own dispatches, returns, outstanding sets, component quantities, challans, acknowledgement status, and exceptions.
 - Customer MIS emails use only active email groups assigned to that exact destination location. Global groups and legacy recipient settings are excluded from customer MIS sends.
 - The all-location workbook is not attached to customer MIS emails. Admins and Super Admins can download the full workbook through the protected endpoint.
