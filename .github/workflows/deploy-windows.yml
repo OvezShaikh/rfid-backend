@@ -5,6 +5,12 @@ on:
     branches:
       - backend-uat
   workflow_dispatch:
+    inputs:
+      allow_dependency_changes:
+        description: 'Allow reviewed dependency changes and install production dependencies'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -107,11 +113,27 @@ jobs:
             Invoke-Git -GitArgs @('fetch', '--no-progress', 'origin', 'backend-uat') | Out-Null
 
             $changed = @(Invoke-Git -GitArgs @('diff', '--name-only', 'HEAD', 'origin/backend-uat'))
-            if ($changed -contains 'package.json' -or $changed -contains 'package-lock.json') {
-              throw 'Backend dependencies changed. Manual dependency review is required; backend was not updated.'
+            $dependencyFilesChanged = ($changed -contains 'package.json' -or $changed -contains 'package-lock.json')
+            if ($dependencyFilesChanged) {
+              $allowDependencyChanges = '${{ inputs.allow_dependency_changes }}' -eq 'true'
+              if (-not $allowDependencyChanges) {
+                throw 'Backend dependencies changed. Review them, then manually dispatch this workflow with allow_dependency_changes=true.'
+              }
+              Write-Host 'Reviewed dependency changes explicitly approved for this manual deployment.'
             }
 
             Invoke-Git -GitArgs @('pull', '--ff-only', '--no-progress', 'origin', 'backend-uat') | Out-Null
+
+            if ($dependencyFilesChanged) {
+              Write-Host 'Installing production dependencies without running package lifecycle scripts.'
+              Push-Location $app
+              try {
+                & npm.cmd install --omit=dev --ignore-scripts --no-audit --no-fund
+                if ($LASTEXITCODE -ne 0) { throw "Production dependency installation failed with exit code $LASTEXITCODE." }
+              } finally {
+                Pop-Location
+              }
+            }
 
             if ($stashCreated) {
               # Apply first; keep the backup until restoration is confirmed.
