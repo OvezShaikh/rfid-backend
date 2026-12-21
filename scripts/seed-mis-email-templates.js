@@ -6,8 +6,8 @@ const db = require('../config/db');
 const periods = ['daily', 'week', 'month', 'year'];
 const templates = periods.map((period) => ({
   event_key: `mis_${period}`,
-  name: `MIS Report — ${period.charAt(0).toUpperCase() + period.slice(1)}`,
-  subject: `UnoTrace ${period.toUpperCase()} MIS Report — {{period_label}}`,
+  name: `MIS Report - ${period.charAt(0).toUpperCase() + period.slice(1)}`,
+  subject: `UnoTrace ${period.toUpperCase()} MIS Report - {{period_label}}`,
   body_html: `<!doctype html><html><body style="margin:0;padding:24px;background:#f8fafc;font-family:Arial,sans-serif;color:#101828">
     <table role="presentation" style="max-width:620px;margin:auto;background:#fff;border:1px solid #eaecf0;border-radius:12px;padding:28px;width:100%">
       <tr><td><img src="cid:unostar-logo" alt="Unostar Value Chain" width="210" style="max-width:100%;height:auto"></td></tr>
