@@ -37,10 +37,61 @@ function mysqlDate(date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
+function formatDate(date) {
+  return new Intl.DateTimeFormat('en-IN', {
+    day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata',
+  }).format(date);
+}
+
+function periodPresentation(period, range) {
+  const start = range.start;
+  const end = range.end;
+  const presentations = {
+    daily: {
+      title: 'Daily Operations Summary',
+      subtitle: 'A concise summary of RFID dispatch, returns and exceptions for the reporting day.',
+      periodCaption: 'Report date',
+      periodLabel: formatDate(start),
+      subjectLabel: 'DAILY MIS REPORT',
+      workbookTitle: 'DAILY MIS REPORT',
+    },
+    week: {
+      title: 'Weekly Operations Summary',
+      subtitle: 'Operational activity recorded during the reporting week.',
+      periodCaption: 'Reporting week',
+      periodLabel: `${formatDate(start)} - ${formatDate(end)}`,
+      subjectLabel: 'WEEKLY MIS REPORT',
+      workbookTitle: 'WEEKLY MIS REPORT',
+    },
+    month: {
+      title: 'Monthly Operations Review',
+      subtitle: 'Operational activity and movement summary for the reporting month.',
+      periodCaption: 'Reporting month',
+      periodLabel: new Intl.DateTimeFormat('en-IN', {
+        month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata',
+      }).format(start),
+      subjectLabel: 'MONTHLY MIS REPORT',
+      workbookTitle: 'MONTHLY MIS REPORT',
+    },
+    year: {
+      title: 'Annual Operations Review',
+      subtitle: 'Annual summary of RFID dispatch, returns and exceptions.',
+      periodCaption: 'Reporting year',
+      periodLabel: String(start.getFullYear()),
+      subjectLabel: 'YEARLY MIS REPORT',
+      workbookTitle: 'YEARLY MIS REPORT',
+    },
+  };
+  const presentation = presentations[period];
+  if (!presentation) throw new Error('Unsupported MIS report period');
+  return presentation;
+}
+
 async function buildWorkbook(period, referenceDate = new Date()) {
   const range = rangeFor(period, referenceDate);
   const start = mysqlDate(range.start);
   const end = mysqlDate(range.end);
+  const presentation = periodPresentation(period, range);
   const [[dispatch]] = await db.query(`
     SELECT COUNT(DISTINCT dc.id) AS challans, COUNT(cs.set_id) AS sets
     FROM delivery_challans dc LEFT JOIN challan_sets cs ON cs.challan_id = dc.id
@@ -102,19 +153,20 @@ async function buildWorkbook(period, referenceDate = new Date()) {
 
   const summary = workbook.addWorksheet('Executive Summary');
   summary.addRows([
-    ['UNOSTAR VALUE CHAIN - MANAGEMENT INFORMATION SYSTEM'],
-    ['Report Period', period.toUpperCase()],
+    ['UNOSTAR VALUE CHAIN - ' + presentation.workbookTitle],
+    ['Report Type', presentation.subjectLabel],
+    ['Reporting Period', presentation.periodLabel],
     ['From', start],
     ['To', end],
     [],
     ['Metric', 'Value'],
-    ['Delivery Challans', Number(dispatch?.challans || 0)],
+    ['Delivery Challans Created', Number(dispatch?.challans || 0)],
     ['Sets Dispatched', Number(dispatch?.sets || 0)],
     ['Sets Returned', Number(returns?.returned_sets || 0)],
-    ['Currently Outstanding Sets', Number(outstanding?.total || 0)],
-    ['Average Turnaround (Hours)', Number(returns?.avg_hours || 0)],
-    ['Exceptions', Number(exceptions?.total || 0)],
-    ['Overdue Challans (>24 hours)', Number(overdue?.total || 0)],
+    ['Current Outstanding Sets', Number(outstanding?.total || 0)],
+    ['Average Turnaround Time (Hours)', Number(returns?.avg_hours || 0)],
+    ['Exceptions Recorded', Number(exceptions?.total || 0)],
+    ['Currently Overdue Challans (>24 hours)', Number(overdue?.total || 0)],
   ]);
   summary.getRow(1).font = { bold: true, size: 14 };
   summary.getRow(6).font = { bold: true };
@@ -136,7 +188,8 @@ async function buildWorkbook(period, referenceDate = new Date()) {
 
   return {
     buffer: await workbook.xlsx.writeBuffer(),
-    label: `${start} to ${end}`,
+    label: presentation.periodLabel,
+    presentation,
     totals: {
       challans: Number(dispatch?.challans || 0),
       sets: Number(dispatch?.sets || 0),
@@ -153,6 +206,10 @@ async function runMisReport(period, referenceDate = new Date()) {
   const report = await buildWorkbook(period, referenceDate);
   const result = await emailTrigger.trigger(`mis_${period}`, {
     period_label: report.label,
+    report_title: report.presentation.title,
+    report_subtitle: report.presentation.subtitle,
+    period_caption: report.presentation.periodCaption,
+    report_type: report.presentation.subjectLabel,
     total_challans: report.totals.challans,
     total_sets: report.totals.sets,
     returned_sets: report.totals.returnedSets,
