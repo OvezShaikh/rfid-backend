@@ -38,7 +38,7 @@ const templates = periods.map((period) => ({
       </td></tr>
       <tr><td style="padding:22px 28px 4px">
         <h2 style="margin:0 0 10px;font-size:14px;color:#17365d">01 &nbsp; COMPONENT-WISE MOVEMENT & STOCK</h2>
-        <p style="margin:0 0 12px;color:#667085;font-size:11px;line-height:1.5">Inward and outward quantities are calculated from recorded set movements and vehicle configuration. Current stock is the actual component asset count recorded at this destination.</p>
+        <p style="margin:0 0 12px;color:#667085;font-size:11px;line-height:1.5">Inward and outward quantities are calculated from recorded set movements and vehicle configuration. Current stock for Pallets, Inserts, Sleeves and Lids is the RFID asset count at this destination. Layer Pads are virtual consumables, calculated from outstanding sets using the same vehicle configuration as containerController (Motorcycle: 2; Scooter: 3).</p>
         <table role="presentation" style="width:100%;border-collapse:collapse">
           <thead><tr style="background:#17365d;color:#ffffff"><th style="padding:10px;text-align:left;font-size:11px">COMPONENT</th><th style="padding:10px;text-align:right;font-size:11px">INWARD</th><th style="padding:10px;text-align:right;font-size:11px">OUTWARD</th><th style="padding:10px;text-align:right;font-size:11px">CURRENT STOCK</th></tr></thead>
           <tbody>{{component_rows}}</tbody>
@@ -78,6 +78,7 @@ Outstanding sets: {{outstanding_sets}}
 
 COMPONENT-WISE MATERIAL MOVEMENT
 Component | Inward | Outward | Current Stock
+Layer Pads are virtual consumables calculated from outstanding sets using the vehicle configuration (Motorcycle: 2; Scooter: 3).
 {{component_text}}
 
 CHALLAN DETAILS
