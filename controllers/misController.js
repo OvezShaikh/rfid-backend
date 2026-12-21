@@ -217,9 +217,13 @@ exports.getDashboard = async (req, res) => {
 
 exports.getWorkbook = async (req, res) => {
   try {
-    const period = String(req.query.period || 'daily').toLowerCase();
-    if (!['daily', 'week', 'month', 'year'].includes(period)) {
+    const hasCustomRange = req.query.startDate !== undefined || req.query.endDate !== undefined;
+    const period = hasCustomRange ? 'custom' : String(req.query.period || 'daily').toLowerCase();
+    if (!hasCustomRange && !['daily', 'week', 'month', 'year'].includes(period)) {
       return res.status(400).json({ error: 'period must be daily, week, month, or year' });
+    }
+    if (hasCustomRange && (!validDate(req.query.startDate) || !validDate(req.query.endDate) || req.query.startDate > req.query.endDate)) {
+      return res.status(400).json({ error: 'startDate and endDate must be valid YYYY-MM-DD dates, with startDate before or equal to endDate' });
     }
 
     let referenceDate = new Date();
@@ -233,7 +237,11 @@ exports.getWorkbook = async (req, res) => {
       }
     }
 
-    const report = await buildWorkbook(period, referenceDate);
+    const customRange = hasCustomRange ? {
+      start: new Date(String(req.query.startDate) + 'T00:00:00'),
+      end: new Date(String(req.query.endDate) + 'T23:59:59'),
+    } : null;
+    const report = await buildWorkbook(period, referenceDate, customRange);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', 'attachment; filename="UnoTrace-MIS-' + period + '.xlsx"');
     res.setHeader('Content-Length', report.buffer.length);
