@@ -88,7 +88,9 @@ const recipients = await resolveRecipients(locationId, { strictLocation: options
 // ADDITIVE: allow caller to explicitly override recipients (e.g. "Send test email" button).
 // If not provided, behaviour is identical to before.
 const override = Array.isArray(context.override_recipients) ? context.override_recipients : null;
-const finalRecipients = override && override.length ? override : recipients;
+const finalRecipients = options.locationOnlyRecipients === true
+  ? recipients
+  : (override && override.length ? override : recipients);
 
 if (finalRecipients.length === 0) {
   console.warn(`[email] no recipients for location ${locationId} on "${eventKey}" — skipping`);
