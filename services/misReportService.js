@@ -169,7 +169,7 @@ async function buildWorkbook(period, referenceDate = new Date()) {
     ['Currently Overdue Challans (>24 hours)', Number(overdue?.total || 0)],
   ]);
   summary.getRow(1).font = { bold: true, size: 14 };
-  summary.getRow(6).font = { bold: true };
+  summary.getRow(7).font = { bold: true };
   summary.columns = [{ width: 38 }, { width: 24 }];
 
   const addSheet = (name, rows, headers) => {
