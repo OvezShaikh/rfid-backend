@@ -74,6 +74,14 @@ function periodPresentation(period, range) {
       subjectLabel: 'MONTHLY MIS REPORT',
       workbookTitle: 'MONTHLY MIS REPORT',
     },
+    custom: {
+      title: 'Custom Operations Review',
+      subtitle: 'Operational activity and component movement for the selected reporting period.',
+      periodCaption: 'Selected reporting period',
+      periodLabel: `${formatDate(start)} - ${formatDate(end)}`,
+      subjectLabel: 'CUSTOM MIS REPORT',
+      workbookTitle: 'CUSTOM MIS REPORT',
+    },
     year: {
       title: 'Annual Operations Review',
       subtitle: 'Annual summary of RFID dispatch, returns and exceptions.',
@@ -88,8 +96,8 @@ function periodPresentation(period, range) {
   return presentation;
 }
 
-async function buildWorkbook(period, referenceDate = new Date()) {
-  const range = rangeFor(period, referenceDate);
+async function buildWorkbook(period, referenceDate = new Date(), customRange = null) {
+  const range = customRange || rangeFor(period, referenceDate);
   const start = mysqlDate(range.start);
   const end = mysqlDate(range.end);
   const presentation = periodPresentation(period, range);
