@@ -364,7 +364,7 @@ async function buildCustomerReport(location, period, range, configs) {
     [locationId, start, end]
   );
   const [[turnaround]] = await db.query(
-    'SELECT AVG(TIMESTAMPDIFF(SECOND, c.dispatch_time, al.created_at) / 3600.0) AS avg_hours FROM audit_logs al JOIN containers c ON c.set_id = JSON_UNQUOTE(JSON_EXTRACT(al.details, \'$.set_id\')) WHERE al.action_type = \'RETURNED\' AND al.created_at BETWEEN ? AND ? AND c.dispatch_time IS NOT NULL AND JSON_UNQUOTE(JSON_EXTRACT(al.details, \'$.moved_from_location_id\')) = ?',
+    'SELECT AVG(returned_set.hours) AS avg_hours FROM (SELECT JSON_UNQUOTE(JSON_EXTRACT(al.details, \'$.set_id\')) AS set_id, TIMESTAMPDIFF(SECOND, MAX(c.dispatch_time), MIN(al.created_at)) / 3600.0 AS hours FROM audit_logs al JOIN containers c ON c.set_id = JSON_UNQUOTE(JSON_EXTRACT(al.details, \'$.set_id\')) WHERE al.action_type = \'RETURNED\' AND al.created_at BETWEEN ? AND ? AND c.dispatch_time IS NOT NULL AND JSON_UNQUOTE(JSON_EXTRACT(al.details, \'$.moved_from_location_id\')) = ? GROUP BY JSON_UNQUOTE(JSON_EXTRACT(al.details, \'$.set_id\'))) returned_set',
     [start, end, String(locationId)]
   );
 
@@ -393,7 +393,10 @@ async function buildCustomerReport(location, period, range, configs) {
     pending_challans: pendingChallans,
     avg_turnaround_hours: Number(turnaround && turnaround.avg_hours || 0).toFixed(1),
     component_rows: componentRowsHtml(dispatchedComponents, returnedComponents, outstandingComponents),
-    challan_rows: challanRowsHtml(challans), remarks: remarks.join(' '),
+    component_text: ['Pallets: ' + dispatchedComponents.Pallets + ' | ' + returnedComponents.Pallets + ' | ' + outstandingComponents.Pallets, 'Inserts: ' + dispatchedComponents.Inserts + ' | ' + returnedComponents.Inserts + ' | ' + outstandingComponents.Inserts, 'Sleeves: ' + dispatchedComponents.Sleeves + ' | ' + returnedComponents.Sleeves + ' | ' + outstandingComponents.Sleeves, 'Lids: ' + dispatchedComponents.Lids + ' | ' + returnedComponents.Lids + ' | ' + outstandingComponents.Lids, 'Layer Pads: ' + dispatchedComponents['Layer Pads'] + ' | ' + returnedComponents['Layer Pads'] + ' | ' + outstandingComponents['Layer Pads']].join('\\n'),
+    challan_rows: challanRowsHtml(challans),
+    challan_text: challans.map(row => row.challan_no + ' | ' + (row.vehicle_no || '-') + ' | ' + Number(row.sets || 0) + ' sets | ' + (String(row.acknowledgement_status || '').toLowerCase() === 'acknowledged' ? 'Acknowledged' : 'Pending') + ' | ' + formatDate(new Date(row.created_at))).join('\\n') || 'No challans for this reporting period.',
+    remarks: remarks.join(' '),
   };
 }
 
