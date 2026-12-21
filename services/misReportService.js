@@ -199,7 +199,7 @@ async function buildWorkbook(period, referenceDate = new Date()) {
   const summaryBlocks = [
     ['A10:F12', 'CUSTOMER SUMMARY', customerRows.length + ' customer/destination locations recorded. ' + Number(dispatch && dispatch.challans || 0) + ' challans and ' + Number(dispatch && dispatch.sets || 0) + ' dispatched sets in this period.' + (topCustomer ? ' Highest dispatch volume: ' + topCustomer.customer + ' (' + Number(topCustomer.sets || 0) + ' sets).' : '')],
     ['G10:L12', 'LOCATION STOCK', totalStock + ' tracked components across ' + stockByLocation.size + ' locations.' + (topLocation ? ' Highest current component count: ' + topLocation[0] + ' (' + topLocation[1] + ').' : '') + ' Component and location breakdown is in the Location Stock sheet.'],
-    ['A14:F16', 'DAILY DISPATCH', dailyRows.length + ' active dispatch day(s), ' + Number(dispatch && dispatch.sets || 0) + ' sets dispatched.' + (peakDay ? ' Peak day: ' + formatDate(new Date(peakDay.day)) + ' (' + Number(peakDay.sets || 0) + ' sets).' : ' No dispatches recorded in this period.')],
+    ['A14:F16', 'DAILY DISPATCH', dailyRows.length + ' active dispatch day(s), ' + Number(dispatch && dispatch.sets || 0) + ' sets dispatched. Average turnaround: ' + Number(returns && returns.avg_hours || 0).toFixed(1) + ' hours.' + (peakDay ? ' Peak day: ' + formatDate(new Date(peakDay.day)) + ' (' + Number(peakDay.sets || 0) + ' sets).' : ' No dispatches recorded in this period.')],
     ['G14:L16', 'CHALLAN REGISTER', challanRows.length + ' challans containing ' + challanRows.reduce((sum,row) => sum + Number(row.sets || 0),0) + ' sets. ' + pendingAcknowledgements + ' challan(s) are pending acknowledgement. Full challan-level details are in the Challan Register sheet.'],
   ];
   summaryBlocks.forEach(block => {
@@ -303,11 +303,14 @@ function componentTotals(rows, configs) {
     const vehicle = String(row.vehicle_type || '').trim().toLowerCase();
     const count = Number(row.sets || 0);
     const config = configs.get(vehicle);
-    if (!config || !count) return;
+    if (!count) return;
+    const fallbackConfig = vehicle === 'motorcycle' ? { required_inserts: 2 } : (vehicle === 'scooter' ? { required_inserts: 3 } : null);
+    const effectiveConfig = config || fallbackConfig;
+    if (!effectiveConfig) return;
     totals.Pallets += count;
     totals.Sleeves += count;
     totals.Lids += count;
-    totals.Inserts += count * Number(config.required_inserts || 0);
+    totals.Inserts += count * Number(effectiveConfig.required_inserts || 0);
     totals['Layer Pads'] += count * Number(layerPadsPer[vehicle] || 0);
   });
   return totals;
@@ -383,7 +386,7 @@ async function buildCustomerReport(location, period, range, configs) {
   if (!remarks.length) remarks.push('No pending acknowledgement or overdue challan exceptions were recorded for this customer.');
   const presentation = periodPresentation(period, range);
   return {
-    location_id: locationId, location_name: location.location_name,
+    location_id: locationId, location_name: location.location_name, location_name_html: escapeHtml(location.location_name),
     period_label: presentation.periodLabel, period_caption: presentation.periodCaption,
     report_type: presentation.subjectLabel,
     total_challans: challans.length, total_sets: dispatchedSets,
@@ -393,7 +396,7 @@ async function buildCustomerReport(location, period, range, configs) {
     pending_challans: pendingChallans,
     avg_turnaround_hours: Number(turnaround && turnaround.avg_hours || 0).toFixed(1),
     component_rows: componentRowsHtml(dispatchedComponents, returnedComponents, outstandingComponents),
-    component_text: ['Pallets: ' + dispatchedComponents.Pallets + ' | ' + returnedComponents.Pallets + ' | ' + outstandingComponents.Pallets, 'Inserts: ' + dispatchedComponents.Inserts + ' | ' + returnedComponents.Inserts + ' | ' + outstandingComponents.Inserts, 'Sleeves: ' + dispatchedComponents.Sleeves + ' | ' + returnedComponents.Sleeves + ' | ' + outstandingComponents.Sleeves, 'Lids: ' + dispatchedComponents.Lids + ' | ' + returnedComponents.Lids + ' | ' + outstandingComponents.Lids, 'Layer Pads: ' + dispatchedComponents['Layer Pads'] + ' | ' + returnedComponents['Layer Pads'] + ' | ' + outstandingComponents['Layer Pads']].join('\\n'),
+    component_text: ['Pallets: ' + dispatchedComponents.Pallets + ' | ' + returnedComponents.Pallets + ' | ' + outstandingComponents.Pallets, 'Inserts: ' + dispatchedComponents.Inserts + ' | ' + returnedComponents.Inserts + ' | ' + outstandingComponents.Inserts, 'Sleeves: ' + dispatchedComponents.Sleeves + ' | ' + returnedComponents.Sleeves + ' | ' + outstandingComponents.Sleeves, 'Lids: ' + dispatchedComponents.Lids + ' | ' + returnedComponents.Lids + ' | ' + outstandingComponents.Lids, 'Layer Pads: ' + dispatchedComponents['Layer Pads'] + ' | ' + returnedComponents['Layer Pads'] + ' | ' + outstandingComponents['Layer Pads']].join('\n'),
     challan_rows: challanRowsHtml(challans),
     challan_text: challans.map(row => row.challan_no + ' | ' + (row.vehicle_no || '-') + ' | ' + Number(row.sets || 0) + ' sets | ' + (String(row.acknowledgement_status || '').toLowerCase() === 'acknowledged' ? 'Acknowledged' : 'Pending') + ' | ' + formatDate(new Date(row.created_at))).join('\\n') || 'No challans for this reporting period.',
     remarks: remarks.join(' '),
