@@ -57,6 +57,7 @@ const templates = periods.map((period) => ({
           <tr><td style="padding:8px 10px;border-bottom:1px solid #eaecf0;font-size:12px;color:#475467">Pending acknowledgements</td><td style="padding:8px 10px;border-bottom:1px solid #eaecf0;text-align:right;font-weight:bold;font-size:12px">{{pending_challans}}</td></tr>
           <tr><td style="padding:8px 10px;border-bottom:1px solid #eaecf0;font-size:12px;color:#475467">Overdue challans (&gt;24 hours)</td><td style="padding:8px 10px;border-bottom:1px solid #eaecf0;text-align:right;font-weight:bold;font-size:12px">{{overdue_challans}}</td></tr>
           <tr><td style="padding:8px 10px;font-size:12px;color:#475467">Exceptions recorded</td><td style="padding:8px 10px;text-align:right;font-weight:bold;font-size:12px">{{exceptions}}</td></tr>
+          <tr><td style="padding:8px 10px;font-size:12px;color:#475467">Average turnaround time</td><td style="padding:8px 10px;text-align:right;font-weight:bold;font-size:12px">{{avg_turnaround_hours}} hours</td></tr>
         </table>
         <p style="margin:12px 0 0;padding:12px 14px;background:#f8fafc;border-left:3px solid #5b8db8;color:#475467;font-size:12px;line-height:1.6">{{remarks}}</p>
       </td></tr>
