@@ -159,17 +159,24 @@ async function buildWorkbook(period, referenceDate = new Date()) {
     ['From', start],
     ['To', end],
     [],
+    ['ACTIVITY DURING REPORTING PERIOD'],
     ['Metric', 'Value'],
     ['Delivery Challans Created', Number(dispatch?.challans || 0)],
     ['Sets Dispatched', Number(dispatch?.sets || 0)],
     ['Sets Returned', Number(returns?.returned_sets || 0)],
-    ['Current Outstanding Sets', Number(outstanding?.total || 0)],
-    ['Average Turnaround Time (Hours)', Number(returns?.avg_hours || 0)],
     ['Exceptions Recorded', Number(exceptions?.total || 0)],
+    ['Average Turnaround Time (Hours)', Number(returns?.avg_hours || 0)],
+    [],
+    ['CURRENT STATUS (AT REPORT GENERATION)'],
+    ['Metric', 'Value'],
+    ['Current Outstanding Sets', Number(outstanding?.total || 0)],
     ['Currently Overdue Challans (>24 hours)', Number(overdue?.total || 0)],
   ]);
   summary.getRow(1).font = { bold: true, size: 14 };
   summary.getRow(7).font = { bold: true };
+  summary.getRow(8).font = { bold: true };
+  summary.getRow(10).font = { bold: true };
+  summary.getRow(11).font = { bold: true };
   summary.columns = [{ width: 38 }, { width: 24 }];
 
   const addSheet = (name, rows, headers) => {
