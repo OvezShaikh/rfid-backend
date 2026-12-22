@@ -1,24 +1,35 @@
 const db = require('../config/db');
+const challanDocument = require('../services/challanDocument');
 
 exports.getByToken = async (req, res) => {
   try {
     const [rows] = await db.query(`
-      SELECT dc.id AS challan_id, dc.challan_no, dc.challan_date, dc.created_at,
-             dc.vehicle_no, dc.driver_name, dc.status AS dispatch_status,
-             source.location_name AS from_location,
-             destination.location_name AS to_location,
+      SELECT ack.challan_id,
              ack.status AS acknowledgement_status,
-             ack.acknowledged_at, u.username AS acknowledged_by
+             ack.acknowledged_at,
+             u.username AS acknowledged_by
       FROM challan_acknowledgements ack
-      JOIN delivery_challans dc ON dc.id = ack.challan_id
-      LEFT JOIN locations source ON source.id = dc.from_location_id
-      LEFT JOIN locations destination ON destination.id = dc.to_location_id
       LEFT JOIN users u ON u.id = ack.acknowledged_by
       WHERE ack.token = ? LIMIT 1
     `, [req.params.token]);
 
-    if (!rows.length) return res.status(404).json({ error: 'This DC acknowledgement link is invalid.' });
-    return res.json(rows[0]);
+    if (!rows.length) {
+      return res.status(404).json({ error: 'This DC acknowledgement link is invalid.' });
+    }
+
+    // Reuse the existing challan document service so the acknowledgement page
+    // shows the same set and component quantities as the official DC/PDF.
+    const challan = await challanDocument.getChallanDataById(rows[0].challan_id);
+
+    return res.json({
+      ...challan,
+      from_location: challan.from_name || '-',
+      to_location: challan.destination_location_name || '-',
+      dispatch_status: challan.status || '-',
+      acknowledgement_status: rows[0].acknowledgement_status,
+      acknowledged_at: rows[0].acknowledged_at,
+      acknowledged_by: rows[0].acknowledged_by,
+    });
   } catch (error) {
     console.error('[dc-ack] lookup failed:', error);
     return res.status(500).json({ error: 'Unable to load DC acknowledgement details.' });
