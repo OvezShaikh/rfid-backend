@@ -39,9 +39,9 @@ async function buildLocationStockWorkbook(location) {
   workbook.creator = 'UnoTrace';
   workbook.created = new Date();
   const sheet = workbook.addWorksheet('Current Stock');
-  sheet.columns = [{ header: 'Component', key: 'component', width: 32 }, { header: 'Available Quantity', key: 'quantity', width: 24 }];
+  sheet.columns = [{ key: 'component', width: 32 }, { key: 'quantity', width: 24 }];
   sheet.addRow({ component: 'UNOSTAR VALUE CHAIN - UNOTRACE', quantity: '' });
-  sheet.mergeCells('A2:B2');
+  sheet.mergeCells('A1:B1');
   sheet.addRow({ component: 'Location', quantity: location.location_name });
   sheet.addRow({ component: 'Report generated (IST)', quantity: new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: TZ }).format(new Date()) });
   sheet.addRow([]);
@@ -57,10 +57,11 @@ async function buildLocationStockWorkbook(location) {
     const vehicle = String(row.vehicle_type || '').trim().toLowerCase();
     sheet.addRow({ component: `${row.vehicle_type} inserts`, quantity: Number(row.sets || 0) * (insertConfig.get(vehicle) || 0) });
   });
-  sheet.getRow(1).font = { bold: true, size: 14, color: { argb: '17365D' } };
-  sheet.getRow(6).font = { bold: true, color: { argb: 'FFFFFF' } };
-  sheet.getRow(6).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: '17365D' } };
-  sheet.views = [{ state: 'frozen', ySplit: 5 }];
+  sheet.getRow(1).font = { bold: true, size: 14, color: { argb: 'FFFFFF' } };
+  sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: '17365D' } };
+  sheet.getRow(5).font = { bold: true, color: { argb: 'FFFFFF' } };
+  sheet.getRow(5).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: '17365D' } };
+  sheet.views = [{ state: 'frozen', ySplit: 4 }];
   return workbook.xlsx.writeBuffer();
 }
 
