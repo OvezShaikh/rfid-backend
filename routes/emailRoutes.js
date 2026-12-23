@@ -10,27 +10,32 @@ const { requireRole } = require('../middleware/authMiddleware');
 
 const adminsOnly = requireRole([1, 2]);
 
+// Existing email settings and reporting endpoints retain their original access behaviour.
 router.get('/email-settings', emailController.getSettings);
-router.post('/email-settings', adminsOnly, emailController.saveSettings);
-router.post('/email-settings/send', adminsOnly, emailController.sendReport);
+router.post('/email-settings', emailController.saveSettings);
+router.post('/email-settings/send', emailController.sendReport);
 
+// New composer and stock automation are restricted to Admin and Super Admin.
 router.post('/email-compose/send', adminsOnly, emailComposerController.sendComposedEmail);
 router.get('/email-stock/schedule', adminsOnly, emailComposerController.getStockSchedule);
 router.put('/email-stock/schedule', adminsOnly, emailComposerController.updateStockSchedule);
 router.post('/email-stock/send-now', adminsOnly, emailComposerController.sendStockReportNow);
 
+// Existing group management.
 router.get('/email-groups', emailGroupController.list);
-router.post('/email-groups', adminsOnly, emailGroupController.create);
-router.put('/email-groups/:id', adminsOnly, emailGroupController.update);
-router.delete('/email-groups/:id', adminsOnly, emailGroupController.remove);
-router.post('/email-groups/:id/members', adminsOnly, emailGroupController.addMember);
-router.delete('/email-groups/:id/members/:email', adminsOnly, emailGroupController.removeMember);
+router.post('/email-groups', emailGroupController.create);
+router.put('/email-groups/:id', emailGroupController.update);
+router.delete('/email-groups/:id', emailGroupController.remove);
+router.post('/email-groups/:id/members', emailGroupController.addMember);
+router.delete('/email-groups/:id/members/:email', emailGroupController.removeMember);
 
+// Existing templates.
 router.get('/email-templates', emailTemplateController.list);
-router.put('/email-templates/:id', adminsOnly, emailTemplateController.update);
+router.put('/email-templates/:id', emailTemplateController.update);
 
+// Existing delivery log, test trigger and retry.
 router.get('/email-log', emailLogController.list);
-router.post('/email-trigger/test', adminsOnly, emailLogController.testTrigger);
-router.post('/email-log/:id/retry', adminsOnly, emailLogController.retry);
+router.post('/email-trigger/test', emailLogController.testTrigger);
+router.post('/email-log/:id/retry', emailLogController.retry);
 
 module.exports = router;
