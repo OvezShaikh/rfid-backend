@@ -16,17 +16,19 @@ const whatsappWebhookController = require('./controllers/whatsappWebhookControll
 const deviceRoutes = require('./routes/deviceRoutes');
 const clientRoutes = require('./routes/clientRoutes');
 const emailRoutes = require('./routes/emailRoutes');
+const emailComposerController = require('./controllers/emailComposerController');
 const reportScheduleRoutes = require('./routes/reportScheduleRoutes');
 
 const app = express();
 
 app.use(cors());
+// Only the composer endpoint accepts larger JSON bodies for bounded file attachments.
+app.post('/api/email-compose/send', express.json({ limit: '12mb' }), verifyToken, requireRole([1, 2]), emailComposerController.sendComposedEmail);
 app.use(express.json());
 
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 
-// Apply verifyToken to ALL routes below this line
 app.use('/api/assets', verifyToken, assetRoutes);
 app.use('/api/containers', verifyToken, containerRoutes);
 app.use('/api/locations', verifyToken, locationRoutes);
@@ -34,37 +36,19 @@ app.use('/api/challan-acknowledgements', challanAcknowledgementRoutes);
 app.use('/api/challans', verifyToken, challanRoutes);
 app.use('/api/scan', verifyToken, scanRoutes);
 
-// Config routes
 const configController = require('./controllers/configController');
 app.get('/api/configs/vehicles', configController.getVehicleConfigs);
 app.post('/api/configs/vehicles', configController.createVehicleConfig);
 
-// Health Check
 app.get('/health', (req, res) => res.status(200).send('Server is running.'));
-
-// Existing report routes remain unchanged
 app.use('/api/reports', reportRoutes);
-
-// Additive MIS routes (Super Admin and Admin only)
 app.use('/api/mis', misRoutes);
-
-// WhatsApp Simulation route
 app.post('/api/whatsapp/simulate', whatsappController.simulateChat);
-
-// The Real WhatsApp Bot (Meta)
 app.get('/api/whatsapp/webhook', whatsappWebhookController.verifyWebhook);
 app.post('/api/whatsapp/webhook', whatsappWebhookController.handleWebhook);
-
-// Device routes
 app.use('/api/devices', deviceRoutes);
-
-// Client routes
 app.use('/api/clients', clientRoutes);
-
-// Email routes
 app.use('/api', verifyToken, emailRoutes);
-
-// Report Schedule routes
 app.use('/api/report-schedule', verifyToken, reportScheduleRoutes);
 
 const PORT = process.env.PORT || 5000;

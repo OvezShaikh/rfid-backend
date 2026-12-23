@@ -1,0 +1,105 @@
+const db = require('../config/db');
+const { transporter } = require('../services/mailer');
+const { getScheduleConfig, saveScheduleConfig, runDailyStockReport } = require('../services/dailyStockEmailService');
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_ATTACHMENTS = 5;
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_EXTENSIONS = new Set(['.pdf', '.xlsx', '.xls', '.csv', '.doc', '.docx', '.png', '.jpg', '.jpeg', '.txt']);
+
+function normalizeAddresses(value) {
+  const list = Array.isArray(value) ? value : String(value || '').split(/[;,\n]/);
+  return [...new Set(list.map(item => String(item).trim().toLowerCase()).filter(Boolean))];
+}
+
+function safeHtml(value) {
+  let html = String(value || '').replace(/<!--[\s\S]*?-->/g, '');
+  html = html.replace(/<\s*(script|style|iframe|object|embed|svg|math|form|video|audio)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '');
+  html = html.replace(/<(?!\/?(?:p|div|br|b|strong|i|em|u|ul|ol|li|a)\b)[^>]*>/gi, '');
+  return html.replace(/<(\/?)(p|div|br|b|strong|i|em|u|ul|ol|li|a)\b([^>]*)>/gi, (_match, closing, rawTag, attrs) => {
+    const tag = rawTag.toLowerCase();
+    if (closing) return '</' + tag + '>';
+    if (tag === 'br') return '<br>';
+    if (tag === 'a') {
+      const match = attrs.match(/\bhref\s*=\s*(["'])(.*?)\1/i);
+      const href = match ? match[2].trim() : '';
+      if (/^https?:\/\//i.test(href) || /^mailto:/i.test(href)) {
+        const safeHref = href.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+        return '<a href="' + safeHref + '" rel="noopener noreferrer">';
+      }
+      return '<a>';
+    }
+    return '<' + tag + '>';
+  });
+}
+
+exports.sendComposedEmail = async (req, res) => {
+  const { to, cc, bcc, subject, body, bodyHtml, attachments = [] } = req.body || {};
+  const recipients = { to: normalizeAddresses(to), cc: normalizeAddresses(cc), bcc: normalizeAddresses(bcc) };
+  const allRecipients = [...new Set([...recipients.to, ...recipients.cc, ...recipients.bcc])];
+  if (!allRecipients.length) return res.status(400).json({ error: 'Add at least one recipient.' });
+  if (allRecipients.some(email => !EMAIL_RE.test(email))) return res.status(400).json({ error: 'One or more email addresses are invalid.' });
+  if (!String(subject || '').trim()) return res.status(400).json({ error: 'Subject is required.' });
+  if (!String(bodyHtml || body || '').trim()) return res.status(400).json({ error: 'Email body is required.' });
+  if (!Array.isArray(attachments) || attachments.length > MAX_ATTACHMENTS) return res.status(400).json({ error: 'Maximum 5 attachments are allowed.' });
+
+  const mailAttachments = [];
+  const attachmentNames = [];
+  let totalBytes = 0;
+  for (const file of attachments) {
+    const name = String(file?.name || '').replace(/[\\/]/g, '').trim();
+    const extension = name.slice(name.lastIndexOf('.')).toLowerCase();
+    const encoded = String(file?.contentBase64 || '');
+    if (!name || !ALLOWED_EXTENSIONS.has(extension) || !encoded) return res.status(400).json({ error: `Unsupported or invalid attachment: ${name || 'unnamed file'}` });
+    const content = Buffer.from(encoded, 'base64');
+    if (!content.length || content.toString('base64').replace(/=+$/, '') !== encoded.replace(/=+$/, '')) return res.status(400).json({ error: `Invalid attachment data: ${name}` });
+    if (content.length > MAX_FILE_BYTES) return res.status(400).json({ error: `${name} exceeds the 5 MB per-file limit.` });
+    totalBytes += content.length;
+    mailAttachments.push({ filename: name, content, contentType: String(file.contentType || 'application/octet-stream') });
+    attachmentNames.push(name);
+  }
+  if (totalBytes > 8 * 1024 * 1024) return res.status(400).json({ error: 'Total attachment size must not exceed 8 MB.' });
+
+  const [log] = await db.query(
+    "INSERT INTO email_log (event_key, template_id, recipients, subject, status, context) VALUES ('manual_composer', NULL, ?, ?, 'pending', ?)",
+    [allRecipients.join(','), String(subject).trim(), JSON.stringify({ to: recipients.to, cc: recipients.cc, bcc: recipients.bcc, attachments: attachmentNames, sent_by: req.user?.id || null })]
+  );
+  try {
+    const info = await transporter.sendMail({
+      from: `"${process.env.SMTP_FROM_NAME || 'Unostar Value Chain'}" <${process.env.SMTP_FROM_EMAIL || 'info@unostar.in'}>`,
+      to: recipients.to.join(', ') || undefined,
+      cc: recipients.cc.join(', ') || undefined,
+      bcc: recipients.bcc.join(', ') || undefined,
+      subject: String(subject).trim(),
+      text: String(body || '').trim(),
+      html: safeHtml(bodyHtml || String(body || '').replace(/\n/g, '<br/>')),
+      attachments: mailAttachments,
+    });
+    await db.query("UPDATE email_log SET status='sent', message_id=?, sent_at=NOW() WHERE id=?", [info.messageId || null, log.insertId]);
+    return res.json({ success: true, logId: log.insertId, messageId: info.messageId || null });
+  } catch (error) {
+    await db.query("UPDATE email_log SET status='failed', error_message=? WHERE id=?", [error.message, log.insertId]);
+    return res.status(502).json({ error: 'Email delivery failed. Check SMTP configuration and delivery log.' });
+  }
+};
+
+exports.getStockSchedule = async (_req, res) => {
+  try { res.json(await getScheduleConfig()); }
+  catch (error) { res.status(500).json({ error: 'Failed to load stock email schedule.' }); }
+};
+
+exports.updateStockSchedule = async (req, res) => {
+  if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: 'enabled must be true or false.' });
+  try { res.json(await saveScheduleConfig(req.body.enabled)); }
+  catch (error) { res.status(500).json({ error: 'Failed to save stock email schedule.' }); }
+};
+
+exports.sendStockReportNow = async (_req, res) => {
+  try {
+    const result = await runDailyStockReport();
+    res.json({ success: true, result });
+  } catch (error) {
+    console.error('[daily-stock] manual send failed:', error);
+    res.status(500).json({ error: 'Failed to generate or send stock reports.' });
+  }
+};
