@@ -1,33 +1,36 @@
 // routes/emailRoutes.js
 const express = require('express');
 const router = express.Router();
-const emailController         = require('../controllers/emailController');
-const emailGroupController    = require('../controllers/emailGroupController');
+const emailController = require('../controllers/emailController');
+const emailComposerController = require('../controllers/emailComposerController');
+const emailGroupController = require('../controllers/emailGroupController');
 const emailTemplateController = require('../controllers/emailTemplateController');
-const emailLogController      = require('../controllers/emailLogController');
+const emailLogController = require('../controllers/emailLogController');
+const { requireRole } = require('../middleware/authMiddleware');
 
-// Legacy recipients (existing card)
-router.get('/email-settings',  emailController.getSettings);
-router.post('/email-settings', emailController.saveSettings);
-router.post('/email-settings/send', emailController.sendReport);
+const adminsOnly = requireRole([1, 2]);
 
-// Groups
-router.get('/email-groups',                            emailGroupController.list);
-router.post('/email-groups',                           emailGroupController.create);
-router.put('/email-groups/:id',                        emailGroupController.update);
-router.delete('/email-groups/:id',                     emailGroupController.remove);
-router.post('/email-groups/:id/members',               emailGroupController.addMember);
-router.delete('/email-groups/:id/members/:email',      emailGroupController.removeMember);
+router.get('/email-settings', emailController.getSettings);
+router.post('/email-settings', adminsOnly, emailController.saveSettings);
+router.post('/email-settings/send', adminsOnly, emailController.sendReport);
 
-// Templates
-router.get('/email-templates',    emailTemplateController.list);
-router.put('/email-templates/:id', emailTemplateController.update);
+router.post('/email-compose/send', adminsOnly, emailComposerController.sendComposedEmail);
+router.get('/email-stock/schedule', adminsOnly, emailComposerController.getStockSchedule);
+router.put('/email-stock/schedule', adminsOnly, emailComposerController.updateStockSchedule);
+router.post('/email-stock/send-now', adminsOnly, emailComposerController.sendStockReportNow);
 
-// Log + test
-router.get('/email-log',          emailLogController.list);
-router.post('/email-trigger/test', emailLogController.testTrigger);
+router.get('/email-groups', emailGroupController.list);
+router.post('/email-groups', adminsOnly, emailGroupController.create);
+router.put('/email-groups/:id', adminsOnly, emailGroupController.update);
+router.delete('/email-groups/:id', adminsOnly, emailGroupController.remove);
+router.post('/email-groups/:id/members', adminsOnly, emailGroupController.addMember);
+router.delete('/email-groups/:id/members/:email', adminsOnly, emailGroupController.removeMember);
 
-// Retry a failed email log entry
-router.post('/email-log/:id/retry', emailLogController.retry);
+router.get('/email-templates', emailTemplateController.list);
+router.put('/email-templates/:id', adminsOnly, emailTemplateController.update);
+
+router.get('/email-log', emailLogController.list);
+router.post('/email-trigger/test', adminsOnly, emailLogController.testTrigger);
+router.post('/email-log/:id/retry', adminsOnly, emailLogController.retry);
 
 module.exports = router;
