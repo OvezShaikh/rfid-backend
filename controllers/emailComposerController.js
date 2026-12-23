@@ -1,3 +1,4 @@
+const db = require('../config/db');
 const { transporter } = require('../services/mailer');
 const { getScheduleConfig, saveScheduleConfig, runDailyStockReport } = require('../services/dailyStockEmailService');
 
@@ -59,7 +60,7 @@ exports.sendComposedEmail = async (req, res) => {
   }
   if (totalBytes > 8 * 1024 * 1024) return res.status(400).json({ error: 'Total attachment size must not exceed 8 MB.' });
 
-  const [log] = await require('../config/db').query(
+  const [log] = await db.query(
     "INSERT INTO email_log (event_key, template_id, recipients, subject, status, context) VALUES ('manual_composer', NULL, ?, ?, 'pending', ?)",
     [allRecipients.join(','), String(subject).trim(), JSON.stringify({ to: recipients.to, cc: recipients.cc, bcc: recipients.bcc, attachments: attachmentNames, sent_by: req.user?.id || null })]
   );
@@ -74,10 +75,10 @@ exports.sendComposedEmail = async (req, res) => {
       html: safeHtml(bodyHtml || String(body || '').replace(/\n/g, '<br/>')),
       attachments: mailAttachments,
     });
-    await require('../config/db').query("UPDATE email_log SET status='sent', message_id=?, sent_at=NOW() WHERE id=?", [info.messageId || null, log.insertId]);
+    await db.query("UPDATE email_log SET status='sent', message_id=?, sent_at=NOW() WHERE id=?", [info.messageId || null, log.insertId]);
     return res.json({ success: true, logId: log.insertId, messageId: info.messageId || null });
   } catch (error) {
-    await require('../config/db').query("UPDATE email_log SET status='failed', error_message=? WHERE id=?", [error.message, log.insertId]);
+    await db.query("UPDATE email_log SET status='failed', error_message=? WHERE id=?", [error.message, log.insertId]);
     return res.status(502).json({ error: 'Email delivery failed. Check SMTP configuration and delivery log.' });
   }
 };
