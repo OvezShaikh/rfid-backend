@@ -1,0 +1,63 @@
+name: UnoTrace Server Diagnostics
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    name: Read-only backend server check
+    runs-on: [self-hosted, unostar-server]
+    timeout-minutes: 5
+    steps:
+      - name: Inspect deployed backend without changing files
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Continue"
+          $backend = "C:\UnostarServer\source\backend"
+
+          Write-Host "===== UNOTRACE SERVER DIAGNOSTICS (READ ONLY) ====="
+          Write-Host "Machine: $env:COMPUTERNAME"
+          Write-Host "Time: $(Get-Date -Format o)"
+          Write-Host "Backend path: $backend"
+
+          if (-not (Test-Path -LiteralPath $backend -PathType Container)) {
+            Write-Host "RESULT: Backend folder not found at expected path."
+            exit 2
+          }
+
+          Set-Location -LiteralPath $backend
+          Write-Host "`n===== GIT LOCATION ====="
+          git rev-parse --show-toplevel
+          Write-Host "Local HEAD:"
+          git rev-parse HEAD
+          Write-Host "Local branch:"
+          git branch --show-current
+          Write-Host "`n===== WORKING TREE STATUS ====="
+          git status --short
+
+          Write-Host "`n===== TARGET FILE STATUS ====="
+          git status --short -- controllers/emailComposerController.js services/mailer.js
+          Write-Host "`n===== TARGET FILE CHANGE SUMMARY AGAINST LOCAL origin/backend-uat REF ====="
+          git diff --no-ext-diff --no-color --numstat origin/backend-uat -- controllers/emailComposerController.js services/mailer.js
+          Write-Host "`n===== TARGET FILE HASHES (NO FILE CONTENT) ====="
+          Get-FileHash -Algorithm SHA256 -LiteralPath "controllers/emailComposerController.js","services/mailer.js" | Format-Table -AutoSize
+
+          Write-Host "`n===== RUNTIME VERSIONS ====="
+          node --version
+          npm --version
+          Write-Host "`n===== DEPENDENCY FOLDER PRESENCE ====="
+          if (Test-Path -LiteralPath "node_modules" -PathType Container) {
+            Write-Host "node_modules: present"
+          } else {
+            Write-Host "node_modules: missing"
+          }
+          if (Test-Path -LiteralPath "package-lock.json" -PathType Leaf) {
+            Write-Host "package-lock.json: present"
+          } else {
+            Write-Host "package-lock.json: missing"
+          }
+
+          Write-Host "`n===== END: NO FILES, GIT REFS, DEPENDENCIES, DATABASES OR SERVICES WERE CHANGED ====="
