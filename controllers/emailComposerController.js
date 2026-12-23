@@ -1,22 +1,21 @@
-const db = require('../config/db');
 const { transporter } = require('../services/mailer');
 const { getScheduleConfig, saveScheduleConfig, runDailyStockReport } = require('../services/dailyStockEmailService');
 
-const EMAIL_RE = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_ATTACHMENTS = 5;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = new Set(['.pdf', '.xlsx', '.xls', '.csv', '.doc', '.docx', '.png', '.jpg', '.jpeg', '.txt']);
 
 function normalizeAddresses(value) {
-  const list = Array.isArray(value) ? value : String(value || '').split(/[;,\\n]/);
+  const list = Array.isArray(value) ? value : String(value || '').split(/[;,\n]/);
   return [...new Set(list.map(item => String(item).trim().toLowerCase()).filter(Boolean))];
 }
 
 function safeHtml(value) {
   return String(value || '')
-    .replace(/<\\s*(script|style|iframe|object|embed)[^>]*>[\\s\\S]*?<\\s*\\/\\s*\\1\\s*>/gi, '')
-    .replace(/\\s+on\\w+\\s*=\\s*("[^"]*"|'[^']*'|[^\\s>]+)/gi, '')
-    .replace(/(href|src)\\s*=\\s*(['"])\\s*javascript:[\\s\\S]*?\\2/gi, '$1="#"');
+    .replace(/<\s*(script|style|iframe|object|embed)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+    .replace(/\s+on\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(href|src)\s*=\s*(['"])\s*javascript:[\s\S]*?\2/gi, '$1="#"');
 }
 
 exports.sendComposedEmail = async (req, res) => {
@@ -33,7 +32,7 @@ exports.sendComposedEmail = async (req, res) => {
   const attachmentNames = [];
   let totalBytes = 0;
   for (const file of attachments) {
-    const name = String(file?.name || '').replace(/[\\\\/]/g, '').trim();
+    const name = String(file?.name || '').replace(/[\\/]/g, '').trim();
     const extension = name.slice(name.lastIndexOf('.')).toLowerCase();
     const encoded = String(file?.contentBase64 || '');
     if (!name || !ALLOWED_EXTENSIONS.has(extension) || !encoded) return res.status(400).json({ error: `Unsupported or invalid attachment: ${name || 'unnamed file'}` });
@@ -46,7 +45,7 @@ exports.sendComposedEmail = async (req, res) => {
   }
   if (totalBytes > 8 * 1024 * 1024) return res.status(400).json({ error: 'Total attachment size must not exceed 8 MB.' });
 
-  const [log] = await db.query(
+  const [log] = await require('../config/db').query(
     "INSERT INTO email_log (event_key, template_id, recipients, subject, status, context) VALUES ('manual_composer', NULL, ?, ?, 'pending', ?)",
     [allRecipients.join(','), String(subject).trim(), JSON.stringify({ to: recipients.to, cc: recipients.cc, bcc: recipients.bcc, attachments: attachmentNames, sent_by: req.user?.id || null })]
   );
@@ -58,13 +57,13 @@ exports.sendComposedEmail = async (req, res) => {
       bcc: recipients.bcc.join(', ') || undefined,
       subject: String(subject).trim(),
       text: String(body || '').trim(),
-      html: safeHtml(bodyHtml || String(body || '').replace(/\\n/g, '<br/>')),
+      html: safeHtml(bodyHtml || String(body || '').replace(/\n/g, '<br/>')),
       attachments: mailAttachments,
     });
-    await db.query("UPDATE email_log SET status='sent', message_id=?, sent_at=NOW() WHERE id=?", [info.messageId || null, log.insertId]);
+    await require('../config/db').query("UPDATE email_log SET status='sent', message_id=?, sent_at=NOW() WHERE id=?", [info.messageId || null, log.insertId]);
     return res.json({ success: true, logId: log.insertId, messageId: info.messageId || null });
   } catch (error) {
-    await db.query("UPDATE email_log SET status='failed', error_message=? WHERE id=?", [error.message, log.insertId]);
+    await require('../config/db').query("UPDATE email_log SET status='failed', error_message=? WHERE id=?", [error.message, log.insertId]);
     return res.status(502).json({ error: 'Email delivery failed. Check SMTP configuration and delivery log.' });
   }
 };
