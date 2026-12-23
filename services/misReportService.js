@@ -4,29 +4,35 @@ const emailTrigger = require('./emailTrigger');
 const { addCharts, validate } = require('chartsheet');
 
 function rangeFor(period, referenceDate = new Date()) {
-  const date = new Date(referenceDate);
+  // Scheduled references are UTC-encoded IST calendar dates. Use UTC date
+  // arithmetic so report boundaries do not depend on the Windows host timezone.
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(referenceDate);
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  const date = new Date(Date.UTC(Number(values.year), Number(values.month) - 1, Number(values.day)));
   const start = new Date(date);
   const end = new Date(date);
   if (period === 'daily') {
-    start.setHours(0, 0, 0, 0);
-    end.setHours(23, 59, 59, 999);
+    start.setUTCHours(0, 0, 0, 0);
+    end.setUTCHours(23, 59, 59, 999);
   } else if (period === 'week') {
-    const day = start.getDay() || 7;
-    start.setDate(start.getDate() - day + 1);
-    start.setHours(0, 0, 0, 0);
+    const day = start.getUTCDay() || 7;
+    start.setUTCDate(start.getUTCDate() - day + 1);
+    start.setUTCHours(0, 0, 0, 0);
     end.setTime(start.getTime());
-    end.setDate(start.getDate() + 6);
-    end.setHours(23, 59, 59, 999);
+    end.setUTCDate(start.getUTCDate() + 6);
+    end.setUTCHours(23, 59, 59, 999);
   } else if (period === 'month') {
-    start.setDate(1);
-    start.setHours(0, 0, 0, 0);
-    end.setMonth(start.getMonth() + 1, 0);
-    end.setHours(23, 59, 59, 999);
+    start.setUTCDate(1);
+    start.setUTCHours(0, 0, 0, 0);
+    end.setUTCMonth(start.getUTCMonth() + 1, 0);
+    end.setUTCHours(23, 59, 59, 999);
   } else if (period === 'year') {
-    start.setMonth(0, 1);
-    start.setHours(0, 0, 0, 0);
-    end.setMonth(11, 31);
-    end.setHours(23, 59, 59, 999);
+    start.setUTCMonth(0, 1);
+    start.setUTCHours(0, 0, 0, 0);
+    end.setUTCMonth(11, 31);
+    end.setUTCHours(23, 59, 59, 999);
   } else {
     throw new Error('Unsupported MIS report period');
   }
@@ -35,7 +41,7 @@ function rangeFor(period, referenceDate = new Date()) {
 
 function mysqlDate(date) {
   const pad = (value) => String(value).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}`;
 }
 
 function formatDate(date) {
@@ -44,6 +50,11 @@ function formatDate(date) {
   }).format(date);
 }
 
+function formatReportDate(date) {
+  return new Intl.DateTimeFormat('en-IN', {
+    day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC',
+  }).format(date);
+}
 function periodPresentation(period, range) {
   const start = range.start;
   const end = range.end;
@@ -60,7 +71,7 @@ function periodPresentation(period, range) {
       title: 'Weekly Operations Summary',
       subtitle: 'Operational activity recorded during the reporting week.',
       periodCaption: 'Reporting week',
-      periodLabel: `${formatDate(start)} - ${formatDate(end)}`,
+      periodLabel: `${formatReportDate(start)} - ${formatReportDate(end)}`,
       subjectLabel: 'WEEKLY MIS REPORT',
       workbookTitle: 'WEEKLY MIS REPORT',
     },
@@ -69,7 +80,7 @@ function periodPresentation(period, range) {
       subtitle: 'Operational activity and movement summary for the reporting month.',
       periodCaption: 'Reporting month',
       periodLabel: new Intl.DateTimeFormat('en-IN', {
-        month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata',
+        month: 'long', year: 'numeric', timeZone: 'UTC',
       }).format(start),
       subjectLabel: 'MONTHLY MIS REPORT',
       workbookTitle: 'MONTHLY MIS REPORT',
@@ -86,7 +97,7 @@ function periodPresentation(period, range) {
       title: 'Annual Operations Review',
       subtitle: 'Annual summary of RFID dispatch, returns and exceptions.',
       periodCaption: 'Reporting year',
-      periodLabel: String(start.getFullYear()),
+      periodLabel: String(start.getUTCFullYear()),
       subjectLabel: 'YEARLY MIS REPORT',
       workbookTitle: 'YEARLY MIS REPORT',
     },
