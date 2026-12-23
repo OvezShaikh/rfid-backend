@@ -132,6 +132,14 @@ async function buildStockReportWorkbook({ location, components, sets, layerPads,
     dashboard.getCell('C' + r).dataValidation = { type: 'list', allowBlank: true, formulae: ['"New FLC,Old FLC,Not FLC"'] };
   }
   dashboard.views = [{ state: 'frozen', ySplit: 14 }];
+  const reqTitleRow = lastStockRow + 4;
+  dashboard.mergeCells(reqTitleRow, 1, reqTitleRow, 3);
+  dashboard.getCell(reqTitleRow, 1).value = 'OUTSTANDING INSERT REQUIREMENT';
+  styleHeader(dashboard.getRow(reqTitleRow));
+  dashboard.addRow([]);
+  dashboard.addRow(['Vehicle Type', 'Required Inserts', '']);
+  styleHeader(dashboard.getRow(reqTitleRow + 2));
+  (insertRequirements || []).forEach((item) => dashboard.addRow([item.vehicle_type, Number(item.quantity || 0), '']));
   dashboard.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 1, paperSize: 9 };
 
   const flc = workbook.addWorksheet('FLC Stock Summary');
