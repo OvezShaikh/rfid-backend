@@ -36,42 +36,65 @@ async function runReport(period, referenceDate = new Date()) {
   }
 }
 
+function getIstCalendarDate(reference = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(reference);
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  // UTC is used as a timezone-neutral calendar representation for report ranges.
+  return new Date(Date.UTC(Number(values.year), Number(values.month) - 1, Number(values.day)));
+}
+
+async function runScheduledTask(label, task) {
+  try {
+    const result = await task();
+    console.log(`[scheduled-report] ${label} completed: ${JSON.stringify(result)}`);
+  } catch (err) {
+    // Isolate failures so one report cannot prevent the remaining due reports.
+    console.error(`[scheduled-report] ${label} FAILED:`, err.message);
+  }
+}
+
+async function runMidnightReports() {
+  const today = getIstCalendarDate();
+  const dayOfWeek = today.getUTCDay();
+  const dayOfMonth = today.getUTCDate();
+  const isMonday = dayOfWeek === 1;
+  const isFirstOfMonth = dayOfMonth === 1;
+  const isNewYear = today.getUTCMonth() === 0 && dayOfMonth === 1;
+
+  const previousDay = new Date(today);
+  previousDay.setUTCDate(previousDay.getUTCDate() - 1);
+
+  // Daily MIS always covers the previous completed IST calendar day.
+  await runScheduledTask('daily MIS', () => runMisReport('daily', previousDay));
+
+  if (isMonday) {
+    const previousWeek = new Date(today);
+    previousWeek.setUTCDate(previousWeek.getUTCDate() - 7);
+    await runScheduledTask('weekly operational', () => runReport('week', previousWeek));
+    await runScheduledTask('weekly MIS', () => runMisReport('week', previousWeek));
+  }
+
+  if (isFirstOfMonth) {
+    await runScheduledTask('monthly operational', () => runReport('month', previousDay));
+    await runScheduledTask('monthly MIS', () => runMisReport('month', previousDay));
+  }
+
+  if (isNewYear) {
+    await runScheduledTask('yearly operational', () => runReport('year', previousDay));
+    await runScheduledTask('yearly MIS', () => runMisReport('year', previousDay));
+  }
+}
+
 function startScheduler() {
-  cron.schedule('0 6 * * 1', () => runReport('week').catch(() => {}), { timezone: TZ });
-  cron.schedule('0 6 1 * *', () => {
-    const previousMonth = new Date();
-    previousMonth.setMonth(previousMonth.getMonth() - 1);
-    runReport('month', previousMonth).catch(() => {});
-  }, { timezone: TZ });
-  cron.schedule('0 6 1 1 *', () => {
-    const previousYear = new Date();
-    previousYear.setFullYear(previousYear.getFullYear() - 1);
-    runReport('year', previousYear).catch(() => {});
+  // All scheduled operational/MIS reports are dispatched from one midnight IST
+  // cycle in sequence, with per-report error isolation.
+  cron.schedule('0 0 * * *', () => {
+    runMidnightReports().catch(err => console.error('[scheduled-report] midnight cycle failed:', err.message));
   }, { timezone: TZ });
 
-  // Existing MIS schedules remain at 06:30 IST.
-  cron.schedule('30 6 * * *', () => {
-    const previousDay = new Date();
-    previousDay.setDate(previousDay.getDate() - 1);
-    runMisReport('daily', previousDay).catch(err => console.error('[MIS] daily email failed:', err.message));
-  }, { timezone: TZ });
-  cron.schedule('30 6 * * 1', () => {
-    const previousWeek = new Date();
-    previousWeek.setDate(previousWeek.getDate() - 7);
-    runMisReport('week', previousWeek).catch(err => console.error('[MIS] weekly email failed:', err.message));
-  }, { timezone: TZ });
-  cron.schedule('30 6 1 * *', () => {
-    const previousMonth = new Date();
-    previousMonth.setMonth(previousMonth.getMonth() - 1);
-    runMisReport('month', previousMonth).catch(err => console.error('[MIS] monthly email failed:', err.message));
-  }, { timezone: TZ });
-  cron.schedule('30 6 1 1 *', () => {
-    const previousYear = new Date();
-    previousYear.setFullYear(previousYear.getFullYear() - 1);
-    runMisReport('year', previousYear).catch(err => console.error('[MIS] yearly email failed:', err.message));
-  }, { timezone: TZ });
-
-  // New daily stock emails are disabled by default; enabling is an explicit admin action.
+  // Daily stock schedule remains unchanged and admin-controlled.
   cron.schedule('0 0 * * *', async () => {
     try {
       const config = await getScheduleConfig();
@@ -85,5 +108,4 @@ function startScheduler() {
 
   console.log(`[report] scheduler started (TZ: ${TZ})`);
 }
-
-module.exports = { startScheduler, runReport };
+module.exports = { startScheduler, runReport, runMidnightReports, getIstCalendarDate };
