@@ -42,7 +42,7 @@ function addBranding(workbook, sheet, locationName, title, lastCol) {
     try {
       const base64 = fs.readFileSync(logoPath, 'utf8').replace(/\s/g, '');
       const imageId = workbook.addImage({ base64: 'data:image/png;base64,' + base64, extension: 'png' });
-      sheet.addImage(imageId, { tl: { col: 0, row: 0 }, br: { col: 2.1, row: 1.15 } });
+      sheet.addImage(imageId, { tl: { col: 0, row: 0 }, ext: { width: 210, height: 50 } });
     } catch (error) {
       console.warn('[stock-report] logo could not be embedded:', error.message);
     }
