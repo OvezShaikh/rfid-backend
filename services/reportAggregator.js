@@ -10,7 +10,12 @@ function getISOWeek(date) {
 }
 
 function getPeriodRange(period, ref = new Date()) {
-  const d = new Date(ref);
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(ref);
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  // Keep IST calendar dates as UTC-based wall-clock values for stable SQL boundaries.
+  const d = new Date(Date.UTC(Number(values.year), Number(values.month) - 1, Number(values.day)));
   if (period === 'week') {
     const day = d.getUTCDay() || 7;
     const monday = new Date(d);
