@@ -18,8 +18,8 @@ async function runReport(period, referenceDate = new Date()) {
     const { filePath } = await renderReportPdf(agg);
     const result = await emailTrigger.trigger(EVENT_KEY[period], {
       period_label: agg.label,
-      period_start: agg.start.toISOString(),
-      period_end: agg.end.toISOString(),
+      period_start: toIstIso(agg.start),
+      period_end: toIstIso(agg.end),
       total_challans: agg.totals.challans,
       total_sets: agg.totals.sets,
       total_components: agg.totals.components,
@@ -34,6 +34,11 @@ async function runReport(period, referenceDate = new Date()) {
     console.error(`[report] ${period} FAILED:`, err.message);
     throw err;
   }
+}
+
+function toIstIso(date) {
+  const pad = value => String(value).padStart(2, '0');
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}T${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}.${String(date.getUTCMilliseconds()).padStart(3, '0')}+05:30`;
 }
 
 function getIstCalendarDate(reference = new Date()) {
