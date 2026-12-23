@@ -34,8 +34,6 @@ function applyTable(sheet, headerRow, lastRow, lastCol) {
       if (r % 2 === 0) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: LIGHT } };
     });
   }
-  sheet.autoFilter = { from: { row: headerRow, column: 1 }, to: { row: lastRow, column: lastCol } };
-  sheet.views = [{ state: 'frozen', ySplit: headerRow }];
 }
 
 function addBranding(workbook, sheet, locationName, title, lastCol) {
@@ -88,6 +86,8 @@ function addEditableRegister(workbook, location, sheetName, title, headers, widt
   sheet.addRow(headers);
   for (let i = 0; i < 30; i += 1) sheet.addRow(new Array(headers.length).fill(''));
   applyTable(sheet, 7, 37, headers.length);
+  sheet.autoFilter = { from: { row: 7, column: 1 }, to: { row: 37, column: headers.length } };
+  sheet.views = [{ state: 'frozen', ySplit: 7 }];
   sheet.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
   sheet.pageSetup.margins = { left: 0.25, right: 0.25, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 };
   return sheet;
@@ -123,6 +123,7 @@ async function buildStockReportWorkbook({ location, components, sets, layerPads,
   components.forEach((item) => dashboard.addRow([item.component_type || 'Unspecified', Number(item.quantity || 0), '', '', '', '']));
   const lastStockRow = Math.max(15, dashboard.rowCount);
   applyTable(dashboard, 14, lastStockRow, 4);
+  dashboard.autoFilter = { from: { row: 14, column: 1 }, to: { row: lastStockRow, column: 4 } };
   dashboard.mergeCells('A' + (lastStockRow + 2) + ':F' + (lastStockRow + 2));
   dashboard.getCell('A' + (lastStockRow + 2)).value = 'Manual fields are intentionally left blank for review and completion before sending.';
   dashboard.getCell('A' + (lastStockRow + 2)).font = { italic: true, color: { argb: '9C6500' } };
