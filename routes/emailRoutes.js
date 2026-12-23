@@ -17,6 +17,7 @@ router.post('/email-settings/send', emailController.sendReport);
 
 // New composer and stock automation are restricted to Admin and Super Admin.
 router.get('/email-stock/schedule', adminsOnly, emailComposerController.getStockSchedule);
+router.get('/email-stock/workbook/:locationId', adminsOnly, emailComposerController.downloadLocationStockWorkbook);
 router.put('/email-stock/schedule', adminsOnly, emailComposerController.updateStockSchedule);
 router.post('/email-stock/send-now', adminsOnly, emailComposerController.sendStockReportNow);
 

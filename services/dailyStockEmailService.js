@@ -1,4 +1,4 @@
-const ExcelJS = require('exceljs');
+const { buildStockReportWorkbook } = require('./stockReportWorkbook');
 const db = require('../config/db');
 const { transporter } = require('./mailer');
 
@@ -34,35 +34,18 @@ async function buildLocationStockWorkbook(location) {
   const insertConfig = new Map(vehicleConfigs.map(row => [String(row.vehicle_type).trim().toLowerCase(), Number(row.required_inserts || 0)]));
   const padsPerVehicle = { motorcycle: 2, scooter: 3 };
   const layerPads = sets.reduce((total, row) => total + Number(row.sets || 0) * (padsPerVehicle[String(row.vehicle_type || '').trim().toLowerCase()] || 0), 0);
-
-  const workbook = new ExcelJS.Workbook();
-  workbook.creator = 'UnoTrace';
-  workbook.created = new Date();
-  const sheet = workbook.addWorksheet('Current Stock');
-  sheet.columns = [{ key: 'component', width: 32 }, { key: 'quantity', width: 24 }];
-  sheet.addRow({ component: 'UNOSTAR VALUE CHAIN - UNOTRACE', quantity: '' });
-  sheet.mergeCells('A1:B1');
-  sheet.addRow({ component: 'Location', quantity: location.location_name });
-  sheet.addRow({ component: 'Report generated (IST)', quantity: new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: TZ }).format(new Date()) });
-  sheet.addRow([]);
-  sheet.addRow({ component: 'Component', quantity: 'Available Quantity' });
-  components.forEach(row => sheet.addRow({ component: row.component_type, quantity: Number(row.quantity || 0) }));
-  sheet.addRow({ component: 'Layer Pads (calculated)', quantity: layerPads });
-  sheet.addRow([]);
-  sheet.addRow({ component: 'Outstanding Sets', quantity: 'Quantity' });
-  sets.forEach(row => sheet.addRow({ component: row.vehicle_type, quantity: Number(row.sets || 0) }));
-  sheet.addRow([]);
-  sheet.addRow({ component: 'Insert requirement by vehicle configuration', quantity: '' });
-  sets.forEach(row => {
+  const insertRequirements = sets.map(row => {
     const vehicle = String(row.vehicle_type || '').trim().toLowerCase();
-    sheet.addRow({ component: `${row.vehicle_type} inserts`, quantity: Number(row.sets || 0) * (insertConfig.get(vehicle) || 0) });
+    return { vehicle_type: row.vehicle_type, quantity: Number(row.sets || 0) * (insertConfig.get(vehicle) || 0) };
   });
-  sheet.getRow(1).font = { bold: true, size: 14, color: { argb: 'FFFFFF' } };
-  sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: '17365D' } };
-  sheet.getRow(5).font = { bold: true, color: { argb: 'FFFFFF' } };
-  sheet.getRow(5).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: '17365D' } };
-  sheet.views = [{ state: 'frozen', ySplit: 4 }];
-  return workbook.xlsx.writeBuffer();
+
+  return buildStockReportWorkbook({
+    location,
+    components,
+    sets,
+    layerPads,
+    insertRequirements,
+  });
 }
 
 async function runDailyStockReport() {
