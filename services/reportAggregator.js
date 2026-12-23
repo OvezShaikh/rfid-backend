@@ -2,7 +2,7 @@
 const db = require('../config/db');
 
 function getISOWeek(date) {
-  const tmp = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const tmp = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
   const dayNum = tmp.getUTCDay() || 7;
   tmp.setUTCDate(tmp.getUTCDate() + 4 - dayNum);
   const yearStart = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
@@ -12,34 +12,33 @@ function getISOWeek(date) {
 function getPeriodRange(period, ref = new Date()) {
   const d = new Date(ref);
   if (period === 'week') {
-    const day = d.getDay() || 7;
+    const day = d.getUTCDay() || 7;
     const monday = new Date(d);
-    monday.setDate(d.getDate() - day + 1);
-    monday.setHours(0, 0, 0, 0);
+    monday.setUTCDate(d.getUTCDate() - day + 1);
+    monday.setUTCHours(0, 0, 0, 0);
     const sunday = new Date(monday);
-    sunday.setDate(monday.getDate() + 6);
-    sunday.setHours(23, 59, 59, 999);
+    sunday.setUTCDate(monday.getUTCDate() + 6);
+    sunday.setUTCHours(23, 59, 59, 999);
     const wk = getISOWeek(monday);
-    return { start: monday, end: sunday, label: `${monday.getFullYear()}-W${String(wk).padStart(2, '0')}`, type: 'week' };
+    return { start: monday, end: sunday, label: `${monday.getUTCFullYear()}-W${String(wk).padStart(2, '0')}`, type: 'week' };
   }
   if (period === 'month') {
-    const start = new Date(d.getFullYear(), d.getMonth(), 1);
-    const end = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999);
-    return { start, end, label: `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}`, type: 'month' };
+    const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
+    const end = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0, 23, 59, 59, 999));
+    return { start, end, label: `${start.getUTCFullYear()}-${String(start.getUTCMonth() + 1).padStart(2, '0')}`, type: 'month' };
   }
   if (period === 'year') {
-    const start = new Date(d.getFullYear(), 0, 1);
-    const end = new Date(d.getFullYear(), 11, 31, 23, 59, 59, 999);
-    return { start, end, label: String(d.getFullYear()), type: 'year' };
+    const start = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    const end = new Date(Date.UTC(d.getUTCFullYear(), 11, 31, 23, 59, 59, 999));
+    return { start, end, label: String(d.getUTCFullYear()), type: 'year' };
   }
   throw new Error(`Unknown period: ${period}`);
 }
 
 function toMysql(d) {
   const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`;
 }
-
 async function aggregate(period, referenceDate = new Date()) {
   const range = getPeriodRange(period, referenceDate);
   const startStr = toMysql(range.start);
