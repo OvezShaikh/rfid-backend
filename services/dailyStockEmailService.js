@@ -151,7 +151,7 @@ async function runDailyStockReport() {
       'Unostar Value Chain Pvt. Ltd.',
       '',
       'This is an automatically generated daily stock report. Please do not reply to this email.',
-    ].join('\\n');
+    ].join('\n');
     const [log] = await db.query(
       "INSERT INTO email_log (event_key, template_id, recipients, subject, status, context) VALUES ('daily_stock_report', NULL, ?, ?, 'pending', ?)",
       [recipients.join(','), subject, JSON.stringify({ location_id: location.id, location_name: location.location_name, attachment: filename })]
