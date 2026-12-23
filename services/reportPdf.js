@@ -7,7 +7,7 @@ const os = require('os');
 const LOGO_PATH = path.join(__dirname, '..', 'assets', 'unostar-logo.png');
 
 function fmtDate(d) {
-  return new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  return new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 }
 
 function renderReportPdf(agg) {
