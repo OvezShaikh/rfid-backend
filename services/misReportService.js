@@ -6,7 +6,11 @@ const { addCharts, validate } = require('chartsheet');
 function rangeFor(period, referenceDate = new Date()) {
   // Scheduled references are UTC-encoded IST calendar dates. Use UTC date
   // arithmetic so report boundaries do not depend on the Windows host timezone.
-  const date = new Date(referenceDate);
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(referenceDate);
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  const date = new Date(Date.UTC(Number(values.year), Number(values.month) - 1, Number(values.day)));
   const start = new Date(date);
   const end = new Date(date);
   if (period === 'daily') {
