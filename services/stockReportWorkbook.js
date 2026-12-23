@@ -51,12 +51,12 @@ function addBranding(workbook, sheet, locationName, title, lastCol) {
   const heading = sheet.getCell(1, 3);
   heading.value = 'UNOSTAR VALUE CHAIN';
   heading.font = { bold: true, size: 17, color: { argb: NAVY } };
-  heading.alignment = { vertical: 'middle', horizontal: 'right' };
+  heading.alignment = { vertical: 'middle', horizontal: 'center' };
   sheet.mergeCells(2, 3, 2, Math.max(lastCol, 6));
   const subtitle = sheet.getCell(2, 3);
   subtitle.value = title;
   subtitle.font = { bold: true, size: 12, color: { argb: BLUE } };
-  subtitle.alignment = { vertical: 'middle', horizontal: 'right' };
+  subtitle.alignment = { vertical: 'middle', horizontal: 'center' };
   sheet.mergeCells(3, 1, 3, Math.max(lastCol, 6));
   sheet.getCell(3, 1).value = 'Location: ' + locationName + '     |     Generated: ' +
     new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: TZ }).format(new Date()) +
@@ -87,7 +87,7 @@ function addEditableRegister(workbook, location, sheetName, title, headers, widt
   for (let i = 0; i < 30; i += 1) sheet.addRow(new Array(headers.length).fill(''));
   applyTable(sheet, 7, 37, headers.length);
   sheet.autoFilter = { from: { row: 7, column: 1 }, to: { row: 37, column: headers.length } };
-  sheet.views = [{ state: 'frozen', ySplit: 7 }];
+  sheet.views = [{ state: 'normal', zoomScale: 90 }];
   sheet.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };
   sheet.pageSetup.margins = { left: 0.25, right: 0.25, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 };
   return sheet;
@@ -132,7 +132,7 @@ async function buildStockReportWorkbook({ location, components, sets, layerPads,
   for (let r = 16; r <= lastStockRow; r += 1) {
     dashboard.getCell('C' + r).dataValidation = { type: 'list', allowBlank: true, formulae: ['"New FLC,Old FLC,Not FLC"'] };
   }
-  dashboard.views = [{ state: 'frozen', ySplit: 14 }];
+  dashboard.views = [{ state: 'normal', zoomScale: 90 }];
   const reqTitleRow = lastStockRow + 4;
   dashboard.mergeCells(reqTitleRow, 1, reqTitleRow, 3);
   dashboard.getCell(reqTitleRow, 1).value = 'OUTSTANDING INSERT REQUIREMENT';
@@ -176,7 +176,7 @@ async function buildStockReportWorkbook({ location, components, sets, layerPads,
   flc.getCell('B24').value = { formula: 'IF(COUNTA(B22:B23)=0,"",SUM(B22:B23))' };
   flc.getCell('C24').value = { formula: 'IF(COUNTA(C22:C23)=0,"",SUM(C22:C23))' };
   flc.getCell('D24').value = { formula: 'IF(COUNTA(D22:D23)=0,"",SUM(D22:D23))' };
-  flc.views = [{ state: 'frozen', ySplit: 6 }];
+  flc.views = [{ state: 'normal', zoomScale: 90 }];
   flc.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 1, paperSize: 9 };
 
   addEditableRegister(
