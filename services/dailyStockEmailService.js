@@ -63,12 +63,95 @@ async function runDailyStockReport() {
       results.push({ location_id: location.id, location_name: location.location_name, skipped: true, reason: 'No active location recipients' });
       continue;
     }
-    const stamp = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const now = new Date();
+    const stamp = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+    const reportDate = new Intl.DateTimeFormat('en-IN', { timeZone: TZ, day: '2-digit', month: 'short', year: 'numeric' }).format(now);
+    const generatedAt = new Intl.DateTimeFormat('en-IN', { timeZone: TZ, dateStyle: 'medium', timeStyle: 'short' }).format(now);
     const filename = `UnoTrace-Stock-${String(location.location_name).replace(/[^a-z0-9_-]/gi, '-')}-${stamp}.xlsx`;
+
+    // Fetch the same live figures used by the workbook so the email summary
+    // cannot drift from the attached location-wise stock snapshot.
+    const [components] = await db.query(
+      'SELECT type AS component_type, COUNT(asset_id) AS quantity FROM components WHERE current_location_id = ? GROUP BY type ORDER BY type',
+      [location.id]
+    );
+    const [sets] = await db.query(
+      "SELECT c.vehicle_type, COUNT(DISTINCT c.set_id) AS sets FROM containers c WHERE c.status = 'dispatched' AND c.current_location_id = ? GROUP BY c.vehicle_type",
+      [location.id]
+    );
+    const [vehicleConfigs] = await db.query('SELECT vehicle_type, required_inserts FROM vehicle_configs');
+    const insertConfig = new Map(vehicleConfigs.map(row => [String(row.vehicle_type).trim().toLowerCase(), Number(row.required_inserts || 0)]));
+    const padsPerVehicle = { motorcycle: 2, scooter: 3 };
+    const totalComponents = components.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+    const totalDispatchedSets = sets.reduce((sum, item) => sum + Number(item.sets || 0), 0);
+    const layerPads = sets.reduce((total, row) => total + Number(row.sets || 0) * (padsPerVehicle[String(row.vehicle_type || '').trim().toLowerCase()] || 0), 0);
+    const totalRequiredInserts = sets.reduce((total, row) => {
+      const vehicle = String(row.vehicle_type || '').trim().toLowerCase();
+      return total + Number(row.sets || 0) * (insertConfig.get(vehicle) || 0);
+    }, 0);
+
     const buffer = await buildLocationStockWorkbook(location);
-    const subject = `Daily Stock Report - ${location.location_name} - ${stamp}`;
-    const safeLocation = String(location.location_name).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const html = `<div style="font-family:Arial,sans-serif;color:#243247"><h2>UnoTrace Daily Stock Report</h2><p>Dear Customer,</p><p>Please find attached the latest stock position for <strong>${safeLocation}</strong>.</p><p>Regards,<br/>Unostar Value Chain</p></div>`;
+    const subject = `Daily Inventory & Stock Position Report | ${location.location_name} | ${reportDate}`;
+    const escapeHtml = value => String(value == null ? '' : value).replace(/[&<>"']/g, character => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[character]));
+    const safeLocation = escapeHtml(location.location_name);
+    const number = value => Number(value || 0).toLocaleString('en-IN');
+    const componentRows = components.length
+      ? components.map(item => `<tr><td style="padding:10px 12px;border-bottom:1px solid #e5eaf0;">${escapeHtml(item.component_type || 'Unspecified')}</td><td style="padding:10px 12px;text-align:right;border-bottom:1px solid #e5eaf0;">${number(item.quantity)}</td></tr>`).join('')
+      : '<tr><td colspan="2" style="padding:12px;color:#64748b;text-align:center;">No registered components currently recorded at this location.</td></tr>';
+    const html = `
+      <div style="margin:0;padding:24px 12px;background:#f3f6fa;font-family:Arial,Helvetica,sans-serif;color:#243247;">
+        <div style="max-width:680px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
+          <div style="padding:22px 28px;background:#17365d;color:#ffffff;">
+            <div style="font-size:12px;letter-spacing:1.2px;font-weight:bold;color:#dbeafe;">UNOSTAR VALUE CHAIN</div>
+            <div style="font-size:21px;font-weight:bold;margin-top:8px;">Daily Inventory &amp; Stock Position Report</div>
+            <div style="font-size:13px;margin-top:7px;color:#e2e8f0;">${safeLocation} &nbsp;|&nbsp; ${escapeHtml(reportDate)}</div>
+          </div>
+          <div style="padding:26px 28px;">
+            <p style="margin:0 0 16px;">Dear Team,</p>
+            <p style="margin:0 0 18px;line-height:1.6;">Please find attached the daily stock report for <strong>${safeLocation}</strong> as of <strong>${escapeHtml(generatedAt)} IST</strong>. The summary below reflects the live inventory snapshot used to prepare the attached workbook.</p>
+            <div style="font-size:14px;font-weight:bold;color:#17365d;margin:22px 0 10px;">Inventory Overview</div>
+            <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;font-size:13px;">
+              <tr style="background:#eaf1f8;"><th align="left" style="padding:10px 12px;color:#17365d;">Stock Indicator</th><th align="right" style="padding:10px 12px;color:#17365d;">Quantity</th></tr>
+              <tr><td style="padding:10px 12px;border-bottom:1px solid #e5eaf0;">Registered components at this location</td><td align="right" style="padding:10px 12px;border-bottom:1px solid #e5eaf0;font-weight:bold;">${number(totalComponents)}</td></tr>
+              <tr><td style="padding:10px 12px;border-bottom:1px solid #e5eaf0;">Outstanding dispatched sets</td><td align="right" style="padding:10px 12px;border-bottom:1px solid #e5eaf0;font-weight:bold;">${number(totalDispatchedSets)}</td></tr>
+              <tr><td style="padding:10px 12px;border-bottom:1px solid #e5eaf0;">Calculated layer pads</td><td align="right" style="padding:10px 12px;border-bottom:1px solid #e5eaf0;font-weight:bold;">${number(layerPads)}</td></tr>
+              <tr><td style="padding:10px 12px;border-bottom:1px solid #e5eaf0;">Outstanding insert requirement</td><td align="right" style="padding:10px 12px;border-bottom:1px solid #e5eaf0;font-weight:bold;">${number(totalRequiredInserts)}</td></tr>
+            </table>
+            <div style="font-size:14px;font-weight:bold;color:#17365d;margin:22px 0 10px;">Registered Component Stock by Type</div>
+            <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;font-size:13px;">
+              <tr style="background:#eaf1f8;"><th align="left" style="padding:10px 12px;color:#17365d;">Component</th><th align="right" style="padding:10px 12px;color:#17365d;">Available Quantity</th></tr>
+              ${componentRows}
+            </table>
+            <p style="margin:20px 0 0;line-height:1.6;">Kindly review the attached detailed Excel report and update the relevant registers where manual verification or entry is required. Please bring any stock discrepancies or operational concerns to the attention of the concerned team.</p>
+            <p style="margin:22px 0 0;line-height:1.6;">Regards,<br/><strong>UnoTrace – Inventory Management System</strong><br/>Unostar Value Chain Pvt. Ltd.</p>
+          </div>
+          <div style="padding:13px 28px;background:#f8fafc;border-top:1px solid #e2e8f0;color:#64748b;font-size:11px;">This is an automatically generated daily stock report. Please do not reply to this email.</div>
+        </div>
+      </div>`;
+    const textBody = [
+      'Dear Team,',
+      '',
+      `Please find attached the daily stock report for ${location.location_name} as of ${generatedAt} IST.`,
+      '',
+      'INVENTORY OVERVIEW',
+      `Registered components at this location: ${number(totalComponents)}`,
+      `Outstanding dispatched sets: ${number(totalDispatchedSets)}`,
+      `Calculated layer pads: ${number(layerPads)}`,
+      `Outstanding insert requirement: ${number(totalRequiredInserts)}`,
+      '',
+      'REGISTERED COMPONENT STOCK BY TYPE',
+      ...(components.length ? components.map(item => `${item.component_type || 'Unspecified'}: ${number(item.quantity)}`) : ['No registered components currently recorded at this location.']),
+      '',
+      'Kindly review the attached detailed Excel report and bring any stock discrepancies or operational concerns to the attention of the concerned team.',
+      '',
+      'Regards,',
+      'UnoTrace – Inventory Management System',
+      'Unostar Value Chain Pvt. Ltd.',
+      '',
+      'This is an automatically generated daily stock report. Please do not reply to this email.',
+    ].join('\\n');
     const [log] = await db.query(
       "INSERT INTO email_log (event_key, template_id, recipients, subject, status, context) VALUES ('daily_stock_report', NULL, ?, ?, 'pending', ?)",
       [recipients.join(','), subject, JSON.stringify({ location_id: location.id, location_name: location.location_name, attachment: filename })]
@@ -78,7 +161,7 @@ async function runDailyStockReport() {
         from: `"${process.env.SMTP_FROM_NAME || 'Unostar Value Chain'}" <${process.env.SMTP_FROM_EMAIL || 'info@unostar.in'}>`,
         to: recipients.join(', '),
         subject,
-        text: `Please find attached the latest stock position for ${location.location_name}.`,
+        text: textBody,
         html,
         attachments: [{ filename, content: buffer, contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }],
       });
