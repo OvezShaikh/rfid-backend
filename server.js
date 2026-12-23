@@ -8,7 +8,7 @@ const challanRoutes = require('./routes/challanRoutes');
 const challanAcknowledgementRoutes = require('./routes/challanAcknowledgementRoutes');
 const authRoutes = require('./routes/authRoutes');
 const userRoutes = require('./routes/userRoutes');
-const { verifyToken } = require('./middleware/authMiddleware');
+const { verifyToken, requireRole } = require('./middleware/authMiddleware');
 const reportRoutes = require('./routes/reportRoutes');
 const misRoutes = require('./routes/misRoutes');
 const whatsappController = require('./controllers/whatsappController');
@@ -16,13 +16,15 @@ const whatsappWebhookController = require('./controllers/whatsappWebhookControll
 const deviceRoutes = require('./routes/deviceRoutes');
 const clientRoutes = require('./routes/clientRoutes');
 const emailRoutes = require('./routes/emailRoutes');
+const emailComposerController = require('./controllers/emailComposerController');
 const reportScheduleRoutes = require('./routes/reportScheduleRoutes');
 
 const app = express();
 
 app.use(cors());
-// Composer attachments are sent as bounded base64 JSON (8 MB total attachment cap).
-app.use(express.json({ limit: '12mb' }));
+// Only the composer endpoint accepts larger JSON bodies for bounded file attachments.
+app.post('/api/email-compose/send', express.json({ limit: '12mb' }), verifyToken, requireRole([1, 2]), emailComposerController.sendComposedEmail);
+app.use(express.json());
 
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
