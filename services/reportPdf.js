@@ -7,7 +7,11 @@ const os = require('os');
 const LOGO_PATH = path.join(__dirname, '..', 'assets', 'unostar-logo.png');
 
 function fmtDate(d) {
-  return new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+  return new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function fmtReportDate(d) {
+  return new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
 function renderReportPdf(agg) {
@@ -40,7 +44,7 @@ function renderReportPdf(agg) {
     doc.font('Helvetica-Bold').fontSize(15).fillColor(brand)
       .text(`UnoTrace ${kind} Report`, { align: 'center' });
     doc.font('Helvetica').fontSize(11).fillColor('#333')
-      .text(`Period: ${agg.label}   |   ${fmtDate(agg.start)} to ${fmtDate(agg.end)}`, { align: 'center' });
+      .text(`Period: ${agg.label}   |   ${fmtReportDate(agg.start)} to ${fmtReportDate(agg.end)}`, { align: 'center' });
     doc.fontSize(9).fillColor('#777')
       .text(`Generated: ${agg.generatedAt.toLocaleString('en-IN')}`, { align: 'center' });
     doc.moveDown(1.2);
