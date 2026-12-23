@@ -12,10 +12,24 @@ function normalizeAddresses(value) {
 }
 
 function safeHtml(value) {
-  return String(value || '')
-    .replace(/<\s*(script|style|iframe|object|embed)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
-    .replace(/\s+on\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/(href|src)\s*=\s*(['"])\s*javascript:[\s\S]*?\2/gi, '$1="#"');
+  let html = String(value || '').replace(/<!--[\\s\\S]*?-->/g, '');
+  html = html.replace(/<\\s*(script|style|iframe|object|embed|svg|math|form|video|audio)[^>]*>[\\s\\S]*?<\\s*\\/\\s*\\1\\s*>/gi, '');
+  html = html.replace(/<(?!\\/?(?:p|div|br|b|strong|i|em|u|ul|ol|li|a)\\b)[^>]*>/gi, '');
+  return html.replace(/<(\\/?)(p|div|br|b|strong|i|em|u|ul|ol|li|a)\\b([^>]*)>/gi, (_match, closing, rawTag, attrs) => {
+    const tag = rawTag.toLowerCase();
+    if (closing) return `</${tag}>`;
+    if (tag === 'br') return '<br>';
+    if (tag === 'a') {
+      const match = attrs.match(/\\bhref\\s*=\\s*(["'])(.*?)\\1/i);
+      const href = match ? match[2].trim() : '';
+      if (/^https?:\\/\\//i.test(href) || /^mailto:/i.test(href)) {
+        const safeHref = href.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+        return `<a href="${safeHref}" rel="noopener noreferrer">`;
+      }
+      return '<a>';
+    }
+    return `<${tag}>`;
+  });
 }
 
 exports.sendComposedEmail = async (req, res) => {
