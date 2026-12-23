@@ -1,6 +1,6 @@
 const db = require('../config/db');
 const { transporter } = require('../services/mailer');
-const { getScheduleConfig, saveScheduleConfig, runDailyStockReport } = require('../services/dailyStockEmailService');
+const { getScheduleConfig, saveScheduleConfig, runDailyStockReport, buildLocationStockWorkbook } = require('../services/dailyStockEmailService');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_ATTACHMENTS = 5;
@@ -101,5 +101,45 @@ exports.sendStockReportNow = async (_req, res) => {
   } catch (error) {
     console.error('[daily-stock] manual send failed:', error);
     res.status(500).json({ error: 'Failed to generate or send stock reports.' });
+  }
+};
+
+
+exports.downloadLocationStockWorkbook = async (req, res) => {
+  const locationId = Number(req.params.locationId);
+  if (!Number.isSafeInteger(locationId) || locationId <= 0) {
+    return res.status(400).json({ error: 'A valid location ID is required.' });
+  }
+
+  try {
+    const [locations] = await db.query(
+      'SELECT id, location_name FROM locations WHERE id = ? LIMIT 1',
+      [locationId]
+    );
+    if (!locations.length) return res.status(404).json({ error: 'Location not found.' });
+
+    const location = locations[0];
+    const workbookBuffer = await buildLocationStockWorkbook(location);
+    const safeName = String(location.location_name || 'Location')
+      .replace(/[^a-z0-9_-]/gi, '-')
+      .replace(/-+/g, '-');
+    const dateStamp = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+    const filename = `UnoTrace-Stock-${safeName}-${dateStamp}.xlsx`;
+
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(Buffer.from(workbookBuffer));
+  } catch (error) {
+    console.error('[stock-workbook] download failed:', error);
+    return res.status(500).json({ error: 'Failed to generate the location stock workbook.' });
   }
 };
