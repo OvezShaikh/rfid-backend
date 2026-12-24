@@ -37,7 +37,45 @@ exports.createClient = async (req, res) => {
   }
 };
 
-// ── 3. DELETE A CLIENT ──
+// ── 3. UPDATE A CLIENT ──
+exports.updateClient = async (req, res) => {
+  const { name, contact_person, email, phone, location_id, status } = req.body || {};
+  const clientName = String(name || '').trim();
+  const clientStatus = String(status || '').trim().toLowerCase();
+
+  if (!clientName) return res.status(400).json({ error: 'Client name is required.' });
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim())) {
+    return res.status(400).json({ error: 'Enter a valid email address.' });
+  }
+  if (status !== undefined && !['active', 'inactive'].includes(clientStatus)) {
+    return res.status(400).json({ error: 'Client status must be active or inactive.' });
+  }
+
+  try {
+    const [existing] = await db.query('SELECT id FROM clients WHERE id = ? LIMIT 1', [req.params.id]);
+    if (!existing.length) return res.status(404).json({ error: 'Client not found.' });
+
+    await db.query(
+      `UPDATE clients
+       SET name = ?, contact_person = ?, email = ?, phone = ?, location_id = ?${status !== undefined ? ', status = ?' : ''}
+       WHERE id = ?`,
+      [
+        clientName,
+        String(contact_person || '').trim() || null,
+        String(email || '').trim().toLowerCase() || null,
+        String(phone || '').trim() || null,
+        location_id || null,
+        ...(status !== undefined ? [clientStatus] : []),
+        req.params.id
+      ]
+    );
+    res.json({ success: true, message: 'Client updated successfully.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+// ── 4. DELETE A CLIENT ──
 exports.deleteClient = async (req, res) => {
   try {
     try {
