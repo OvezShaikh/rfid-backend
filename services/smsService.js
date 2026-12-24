@@ -3,6 +3,12 @@ const { execFile } = require('child_process');
 const { promisify } = require('util');
 const path = require('path');
 const execFileAsync = promisify(execFile);
+let modemQueue = Promise.resolve();
+const withModemLock = (operation) => {
+  const current = modemQueue.then(operation, operation);
+  modemQueue = current.catch(() => {});
+  return current;
+};
 
 const EVENT_CATALOG = [
   { key: 'dc_created', label: 'Delivery challan created', description: 'Sent to the driver after a delivery challan is successfully created.', variables: ['dc_number', 'vehicle_no', 'driver_name', 'driver_mob', 'from_location', 'to_location'], recipient: 'Driver mobile number saved on the delivery challan' },
@@ -38,6 +44,7 @@ const runModemCommand = async (action, settings, phoneNumber = '', message = '')
     throw error;
   }
   const scriptPath = path.join(__dirname, '..', 'scripts', 'send-sms.ps1');
+  return withModemLock(async () => {
   try {
     const { stdout } = await execFileAsync('powershell.exe', [
       '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
@@ -56,6 +63,7 @@ const runModemCommand = async (action, settings, phoneNumber = '', message = '')
     if (!error.statusCode) error.statusCode = 503;
     throw error;
   }
+  });
 };
 
 const getModemStatus = async () => {
