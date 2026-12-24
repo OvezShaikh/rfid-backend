@@ -1,7 +1,6 @@
 -- Additive customer contact directory. Existing clients.email / clients.phone remain untouched.
 -- Contacts are managed by the existing Super Admin-only /api/clients routes.
 -- All notification switches default OFF to prevent unintended customer messages.
--- ON DELETE RESTRICT protects contact records if a client delete is attempted.
 CREATE TABLE IF NOT EXISTS client_contacts (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   client_id BIGINT NOT NULL,
