@@ -15,7 +15,7 @@ exports.getSettings = asyncHandler(async (req, res) => {
 exports.getModemStatus = asyncHandler(async (req, res) => res.json(await smsService.getModemStatus()));
 exports.updateSettings = asyncHandler(async (req, res) => {
   const { modem_port, modem_baud_rate } = req.body || {};
-  if (!modem_port || !/^COM\\d{1,3}$/i.test(String(modem_port).trim())) return res.status(400).json({ error: 'Enter the modem COM port, for example COM3 or COM12.' });
+  if (!modem_port || !/^COM\d{1,3}$/i.test(String(modem_port).trim())) return res.status(400).json({ error: 'Enter the modem COM port, for example COM3 or COM12.' });
   const baud = modem_baud_rate === undefined ? 9600 : Number(modem_baud_rate);
   if (!Number.isInteger(baud) || baud < 1200 || baud > 115200) return res.status(400).json({ error: 'Baud rate must be between 1200 and 115200.' });
   await db.query('UPDATE sms_settings SET mode = ?, modem_port = ?, modem_baud_rate = ?, updated_by = ? WHERE id = 1', ['modem', String(modem_port).trim().toUpperCase(), baud, req.user?.id || null]);
