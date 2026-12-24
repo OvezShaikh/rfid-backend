@@ -11,8 +11,8 @@ const withModemLock = (operation) => {
 };
 
 const EVENT_CATALOG = [
-  { key: 'dc_created', label: 'Delivery challan created', description: 'Sent to the driver after a delivery challan is successfully created.', variables: ['dc_number', 'vehicle_no', 'driver_name', 'driver_mob', 'from_location', 'to_location'], recipient: 'Driver mobile number saved on the delivery challan' },
-  { key: 'dc_acknowledged', label: 'Delivery challan acknowledged', description: 'Sent to the driver after the destination acknowledges the delivery challan.', variables: ['dc_number', 'vehicle_no', 'driver_name', 'driver_mob', 'from_location', 'to_location', 'acknowledged_by'], recipient: 'Driver mobile number saved on the delivery challan' }
+  { key: 'dc_created', label: 'Delivery challan created', description: 'Sent after a delivery challan is created to the driver and subscribed destination contacts.', variables: ['dc_number', 'vehicle_no', 'driver_name', 'driver_mob', 'from_location', 'to_location'], recipient: 'Driver mobile plus active customer contacts subscribed at the destination location' },
+  { key: 'dc_acknowledged', label: 'Delivery challan acknowledged', description: 'Sent after destination acknowledgement to the driver and subscribed dispatch contacts.', variables: ['dc_number', 'vehicle_no', 'driver_name', 'driver_mob', 'from_location', 'to_location', 'acknowledged_by'], recipient: 'Driver mobile plus active customer contacts subscribed at the dispatch/origin location' }
 ];
 
 const normalizeIndianMobile = (input) => {
