@@ -64,8 +64,13 @@ const notifyEvent = async (eventKey, context = {}) => {
   if (!templates.length) return { skipped: true, reason: 'no active SMS template' };
   if (!context.driver_mob) return { skipped: true, reason: 'driver mobile number is missing' };
   const message = addBrandSignature(renderTemplate(templates[0].body_text, context));
-  const result = await sendSms({ phoneNumber: context.driver_mob, message, eventKey, referenceType: 'delivery_challan', referenceId: context.challan_id || null });
-  return { ...result, template_id: templates[0].id };
+  try {
+    const result = await sendSms({ phoneNumber: context.driver_mob, message, eventKey, referenceType: 'delivery_challan', referenceId: context.challan_id || null });
+    return { ...result, template_id: templates[0].id };
+  } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') return { skipped: true, reason: 'event notification already recorded' };
+    throw error;
+  }
 };
 
 module.exports = { EVENT_CATALOG, getSettings, normalizeIndianMobile, renderTemplate, sendSms, notifyEvent };
