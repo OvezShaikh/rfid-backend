@@ -60,12 +60,12 @@ exports.deleteClient = async (req, res) => {
 // Separate from clients.email / clients.phone so existing recipient data is preserved.
 const CONTACT_FIELDS = [
   'notify_dc_created_email', 'notify_dc_created_sms',
-  'notify_dc_acknowledged_email', 'notify_dc_acknowledged_sms',
+  'notify_dc_acknowledged_sms',
   'notify_mis_email', 'notify_operational_email'
 ];
 
 function validateContactChannels(body, email, phone) {
-  const wantsEmail = ['notify_dc_created_email', 'notify_dc_acknowledged_email', 'notify_mis_email', 'notify_operational_email']
+  const wantsEmail = ['notify_dc_created_email', 'notify_mis_email', 'notify_operational_email']
     .some((field) => body[field] === true || body[field] === 1);
   const wantsSms = ['notify_dc_created_sms', 'notify_dc_acknowledged_sms']
     .some((field) => body[field] === true || body[field] === 1);
