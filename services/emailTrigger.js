@@ -132,7 +132,15 @@ const finalRecipients = options.locationOnlyRecipients === true
 
 // Add only customer contacts that a Super Admin explicitly subscribed.
 // Existing group, legacy and override recipients retain their previous behaviour.
-const customerEmails = await resolveCustomerContactEmails(eventKey, context);
+let customerEmails = [];
+if (!(override && override.length)) {
+  try {
+    customerEmails = await resolveCustomerContactEmails(eventKey, context);
+  } catch (contactError) {
+    // Contact-directory problems must never interrupt the established email pipeline.
+    console.warn('[email] customer contact lookup skipped; preserving existing recipients:', contactError.message);
+  }
+}
 const combinedRecipients = [...new Set([...finalRecipients, ...customerEmails].map(email => String(email).trim().toLowerCase()).filter(Boolean))];
 
 if (combinedRecipients.length === 0) {
