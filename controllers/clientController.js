@@ -64,6 +64,22 @@ const CONTACT_FIELDS = [
   'notify_mis_email', 'notify_operational_email'
 ];
 
+function validateContactChannels(body, email, phone) {
+  const wantsEmail = ['notify_dc_created_email', 'notify_dc_acknowledged_email', 'notify_mis_email', 'notify_operational_email']
+    .some((field) => body[field] === true || body[field] === 1);
+  const wantsSms = ['notify_dc_created_sms', 'notify_dc_acknowledged_sms']
+    .some((field) => body[field] === true || body[field] === 1);
+  if (wantsEmail && !email) return 'An email address is required for email notifications.';
+  if (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return 'Enter a valid email address.';
+  if (wantsSms && !phone) return 'A mobile number is required for SMS notifications.';
+  if (wantsSms) {
+    const digits = phone.replace(/\\D/g, '');
+    const mobile = digits.length === 10 ? digits : (digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : '');
+    if (!/^[6-9]\\d{9}$/.test(mobile)) return 'SMS contacts must use a valid Indian 10-digit mobile number.';
+  }
+  return null;
+}
+
 exports.getClientContacts = async (req, res) => {
   try {
     const [clients] = await db.query('SELECT id FROM clients WHERE id = ? LIMIT 1', [req.params.id]);
@@ -85,6 +101,8 @@ exports.createClientContact = async (req, res) => {
   const phone = String(body.phone || '').trim();
   if (!name) return res.status(400).json({ error: 'Contact name is required.' });
   if (!email && !phone) return res.status(400).json({ error: 'Add at least an email address or mobile number.' });
+  const channelError = validateContactChannels(body, email, phone);
+  if (channelError) return res.status(400).json({ error: channelError });
   try {
     const [clients] = await db.query('SELECT id FROM clients WHERE id = ? LIMIT 1', [req.params.id]);
     if (!clients.length) return res.status(404).json({ error: 'Client not found.' });
@@ -109,6 +127,8 @@ exports.updateClientContact = async (req, res) => {
   const phone = String(body.phone || '').trim();
   if (!name) return res.status(400).json({ error: 'Contact name is required.' });
   if (!email && !phone) return res.status(400).json({ error: 'Add at least an email address or mobile number.' });
+  const channelError = validateContactChannels(body, email, phone);
+  if (channelError) return res.status(400).json({ error: channelError });
   try {
     const values = CONTACT_FIELDS.map((field) => body[field] === true || body[field] === 1 ? 1 : 0);
     const [result] = await db.query(
