@@ -1,4 +1,8 @@
 const db = require('../config/db');
+const { execFile } = require('child_process');
+const { promisify } = require('util');
+const path = require('path');
+const execFileAsync = promisify(execFile);
 
 const EVENT_CATALOG = [
   { key: 'dc_created', label: 'Delivery challan created', description: 'Sent to the driver after a delivery challan is successfully created.', variables: ['dc_number', 'vehicle_no', 'driver_name', 'driver_mob', 'from_location', 'to_location'], recipient: 'Driver mobile number saved on the delivery challan' },
@@ -26,6 +30,47 @@ const getSettings = async () => {
   return rows[0];
 };
 
+
+const runModemCommand = async (action, settings, phoneNumber = '', message = '') => {
+  if (settings.mode !== 'modem' || !settings.modem_port) {
+    const error = new Error('Configure and save the GSM modem COM port before sending live SMS.');
+    error.statusCode = 503;
+    throw error;
+  }
+  const scriptPath = path.join(__dirname, '..', 'scripts', 'send-sms.ps1');
+  try {
+    const { stdout } = await execFileAsync('powershell.exe', [
+      '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', scriptPath, '-Action', action, '-Port', settings.modem_port,
+      '-BaudRate', String(settings.modem_baud_rate || 9600),
+      '-PhoneNumber', phoneNumber, '-Message', message
+    ], { windowsHide: true, timeout: action === 'send' ? 60000 : 20000, maxBuffer: 1024 * 1024 });
+    const result = JSON.parse(stdout.trim());
+    if (!result.success) throw new Error(result.error || 'The modem command failed.');
+    return result;
+  } catch (error) {
+    const detail = error.stdout ? String(error.stdout).trim() : '';
+    if (detail) {
+      try { const parsed = JSON.parse(detail); if (parsed.error) error.message = parsed.error; } catch (_) { /* keep process error */ }
+    }
+    if (!error.statusCode) error.statusCode = 503;
+    throw error;
+  }
+};
+
+const getModemStatus = async () => {
+  const settings = await getSettings();
+  if (settings.mode !== 'modem' || !settings.modem_port) {
+    return { connected: false, configured: false, message: 'Save the modem COM port to check its connection.' };
+  }
+  try {
+    const result = await runModemCommand('status', settings);
+    return { ...result, configured: true, port: settings.modem_port, baudRate: settings.modem_baud_rate };
+  } catch (error) {
+    return { connected: false, configured: true, port: settings.modem_port, message: error.message };
+  }
+};
+
 const renderTemplate = (template, variables = {}) =>
   String(template || '').replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, key) => {
     const value = key.split('.').reduce((obj, part) => obj == null ? undefined : obj[part], variables);
@@ -44,17 +89,18 @@ const sendSms = async ({ phoneNumber, message, userId, eventKey = null, referenc
   if (body.length > 1600) { const error = new Error('SMS message is too long (maximum 1600 characters).'); error.statusCode = 400; throw error; }
 
   const settings = await getSettings();
-  if (settings.mode !== 'mock') {
-    const error = new Error('Modem sending is not enabled. Keep SMS mode set to mock until the USB modem model and AT-command support are verified.');
-    error.statusCode = 409;
+  const [insert] = await db.query(
+    'INSERT INTO sms_log (phone_number, message_text, event_key, reference_type, reference_id, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [recipient, body, eventKey, referenceType, referenceId, 'pending', userId || null]
+  );
+  try {
+    const result = await runModemCommand('send', settings, recipient, body);
+    await db.query('UPDATE sms_log SET status = ?, provider_message_id = ?, sent_at = NOW(), error_message = NULL WHERE id = ?', ['sent', result.messageReference || null, insert.insertId]);
+    return { id: insert.insertId, phone_number: recipient, status: 'sent', provider_message_id: result.messageReference || null, message: 'SMS accepted by the GSM modem.' };
+  } catch (error) {
+    await db.query('UPDATE sms_log SET status = ?, error_message = ? WHERE id = ?', ['failed', String(error.message || 'SMS transmission failed').slice(0, 500), insert.insertId]);
     throw error;
   }
-
-  const [result] = await db.query(
-    'INSERT INTO sms_log (phone_number, message_text, event_key, reference_type, reference_id, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [recipient, body, eventKey, referenceType, referenceId, 'simulated', userId || null]
-  );
-  return { id: result.insertId, phone_number: recipient, status: 'simulated', message: 'Mock test recorded only. No SMS was sent to the mobile network.' };
 };
 
 const notifyEvent = async (eventKey, context = {}) => {
@@ -72,4 +118,4 @@ const notifyEvent = async (eventKey, context = {}) => {
   }
 };
 
-module.exports = { EVENT_CATALOG, getSettings, normalizeIndianMobile, renderTemplate, sendSms, notifyEvent };
+module.exports = { EVENT_CATALOG, getSettings, getModemStatus, normalizeIndianMobile, renderTemplate, sendSms, notifyEvent };
