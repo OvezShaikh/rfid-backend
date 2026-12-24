@@ -131,14 +131,18 @@ exports.updateClientContact = async (req, res) => {
   if (channelError) return res.status(400).json({ error: channelError });
   try {
     const values = CONTACT_FIELDS.map((field) => body[field] === true || body[field] === 1 ? 1 : 0);
-    const [result] = await db.query(
+    const [existing] = await db.query(
+      'SELECT id FROM client_contacts WHERE id = ? AND client_id = ? LIMIT 1',
+      [req.params.contactId, req.params.id]
+    );
+    if (!existing.length) return res.status(404).json({ error: 'Customer contact not found.' });
+    await db.query(
       `UPDATE client_contacts SET contact_name = ?, role = ?, email = ?, phone = ?, is_active = ?,
        ${CONTACT_FIELDS.map((field) => field + ' = ?').join(', ')}, updated_at = CURRENT_TIMESTAMP
        WHERE id = ? AND client_id = ?`,
       [name, String(body.role || '').trim() || null, email || null, phone || null,
        body.is_active === false || body.is_active === 0 ? 0 : 1, ...values, req.params.contactId, req.params.id]
     );
-    if (!result.affectedRows) return res.status(404).json({ error: 'Customer contact not found.' });
     res.json({ success: true, message: 'Customer contact updated.' });
   } catch (err) {
     res.status(500).json({ error: err.message });
