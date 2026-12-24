@@ -78,7 +78,9 @@ exports.confirm = async (req, res) => {
     try {
       const [dcRows] = await db.query(
         `SELECT dc.id AS challan_id, dc.from_location_id, dc.to_location_id, dc.challan_no AS dc_number, dc.vehicle_no, dc.driver_name, dc.driver_mob,
-                l1.location_name AS from_location, l2.location_name AS to_location
+                l1.location_name AS from_location, l2.location_name AS to_location,
+                ((SELECT COUNT(*) FROM components comp JOIN challan_sets cs ON cs.set_id = comp.set_id WHERE cs.challan_id = dc.id) +
+                 (SELECT COUNT(*) FROM challan_loose_components clc WHERE clc.challan_id = dc.id)) AS item_count
          FROM delivery_challans dc
          LEFT JOIN locations l1 ON l1.id = dc.from_location_id
          LEFT JOIN locations l2 ON l2.id = dc.to_location_id
