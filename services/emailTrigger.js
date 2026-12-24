@@ -153,7 +153,7 @@ if (combinedRecipients.length === 0) {
   const [logResult] = await db.query(
     `INSERT INTO email_log (event_key, template_id, recipients, subject, status, context)
      VALUES (?, ?, ?, ?, 'pending', ?)`,
-    [eventKey, tpl.id, finalRecipients.join(','), subject, JSON.stringify(context)]
+    [eventKey, tpl.id, combinedRecipients.join(','), subject, JSON.stringify(context)]
   );
   const logId = logResult.insertId;
 
