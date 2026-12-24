@@ -1,0 +1,14 @@
+const express = require('express');
+const controller = require('../controllers/smsController');
+const router = express.Router();
+
+router.get('/settings', controller.getSettings);
+router.put('/settings', controller.updateSettings);
+router.get('/templates', controller.listTemplates);
+router.post('/templates', controller.createTemplate);
+router.put('/templates/:id', controller.updateTemplate);
+router.delete('/templates/:id', controller.deleteTemplate);
+router.post('/send', controller.send);
+router.get('/logs', controller.listLogs);
+
+module.exports = router;
