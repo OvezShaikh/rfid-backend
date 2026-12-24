@@ -2,6 +2,7 @@ const db = require('../config/db');
 const historyController = require('./historyController');
 const challanDocument = require('../services/challanDocument');
 const { createAcknowledgement } = require('../services/challanAcknowledgement');
+const smsService = require('../services/smsService');
 
 // ─────────────────────────────────────────────────────────────────────
 // Helper: fire-and-forget email for DC creation.
@@ -87,6 +88,13 @@ exports.createChallan = async (req, res) => {
       vehicleNo:   vehicle_no,
       driverName:  driver_name,
     });
+
+    // SMS notification is independent of the existing email path and runs only after commit.
+    smsService.notifyEvent('dc_created', {
+      challan_id: challanId, dc_number: finalChallanNo, vehicle_no: vehicle_no || '',
+      driver_name: driver_name || '', driver_mob: driver_mob || '',
+      from_location: String(from_location_id || ''), to_location: String(to_location_id || '')
+    }).catch((err) => console.error('[SMS] dc_created notification failed:', err.message));
   } catch (err) {
     await conn.rollback();
     if (!res.headersSent) {
