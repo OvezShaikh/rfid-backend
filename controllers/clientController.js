@@ -40,8 +40,15 @@ exports.createClient = async (req, res) => {
 // ── 3. DELETE A CLIENT ──
 exports.deleteClient = async (req, res) => {
   try {
-    const [contacts] = await db.query('SELECT COUNT(*) AS total FROM client_contacts WHERE client_id = ?', [req.params.id]);
-    if (Number(contacts[0]?.total || 0) > 0) return res.status(409).json({ error: 'This client has customer contacts. Remove or reassign those contacts before deleting the client.' });
+    try {
+      const [contacts] = await db.query('SELECT COUNT(*) AS total FROM client_contacts WHERE client_id = ?', [req.params.id]);
+      if (Number(contacts[0]?.total || 0) > 0) {
+        return res.status(409).json({ error: 'This client has customer contacts. Remove or reassign those contacts before deleting the client.' });
+      }
+    } catch (contactTableError) {
+      // Before the additive migration is installed, preserve the legacy delete behaviour.
+      if (contactTableError.code !== 'ER_NO_SUCH_TABLE') throw contactTableError;
+    }
     await db.query('DELETE FROM clients WHERE id = ?', [req.params.id]);
     res.json({ success: true, message: 'Client deleted.' });
   } catch (err) {
