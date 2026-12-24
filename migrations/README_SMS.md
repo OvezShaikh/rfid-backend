@@ -10,9 +10,9 @@
 - The existing 'simulated' enum value is retained only for historical records. New requests never create simulated sends.
 
 ## Database migrations
-The initial migration is `20261224_create_sms_notifications.sql`. The SMS event metadata migration is `20261225_enhance_sms_automation.sql`.
-Both migrations affect only the three SMS tables. They must be reviewed, backed up, approved and applied manually once to the intended database. Deployment workflows do not execute them.
-The event metadata migration adds `event_key`, `reference_type`, and `reference_id` to `sms_log` plus indexes. It does not modify email or RFID tables.
+The initial migration is `20261224_create_sms_notifications.sql`. The SMS event metadata migration is `20261225_enhance_sms_automation.sql`. The live-mode migration is `20261226_enable_live_sms_mode.sql`.
+All three migrations affect only the three SMS tables. Apply them in date order. The live-mode migration changes only `sms_settings.mode`; it does not delete SMS log history. They must be reviewed, backed up, approved and applied manually once to the intended database. Deployment workflows do not execute them.
+The event metadata migration adds `event_key`, `reference_type`, and `reference_id` to `sms_log` plus indexes. The live-mode migration changes the SMS settings mode from the legacy mock value to modem-only. Neither migration modifies email or RFID tables.
 
 ## Automated events
 - `dc_created`: after a delivery challan is committed, uses the active template and driver mobile saved on that challan.
