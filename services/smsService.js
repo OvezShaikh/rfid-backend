@@ -90,7 +90,7 @@ const addBrandSignature = (message) => {
   return /unostar/i.test(body) ? body : body + '\n\n— Unostar Value Chain';
 };
 
-const sendSms = async ({ phoneNumber, message, userId, eventKey = null, referenceType = null, referenceId = null }) => {
+const sendSms = async ({ phoneNumber, message, userId, eventKey = null, referenceType = null, referenceId = null, recipientKey = null }) => {
   const recipient = normalizeIndianMobile(phoneNumber);
   const body = String(message || '').trim();
   if (!body) { const error = new Error('SMS message cannot be empty.'); error.statusCode = 400; throw error; }
@@ -98,8 +98,8 @@ const sendSms = async ({ phoneNumber, message, userId, eventKey = null, referenc
 
   const settings = await getSettings();
   const [insert] = await db.query(
-    'INSERT INTO sms_log (phone_number, message_text, event_key, reference_type, reference_id, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [recipient, body, eventKey, referenceType, referenceId, 'pending', userId || null]
+    'INSERT INTO sms_log (phone_number, message_text, event_key, reference_type, reference_id, recipient_key, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [recipient, body, eventKey, referenceType, referenceId, recipientKey || recipient, 'pending', userId || null]
   );
   try {
     const result = await runModemCommand('send', settings, recipient, body);
@@ -115,15 +115,59 @@ const notifyEvent = async (eventKey, context = {}) => {
   if (!EVENT_CATALOG.some((event) => event.key === eventKey)) return { skipped: true, reason: 'unsupported SMS event' };
   const [templates] = await db.query('SELECT id, body_text FROM sms_templates WHERE event_key = ? AND is_active = 1 LIMIT 1', [eventKey]);
   if (!templates.length) return { skipped: true, reason: 'no active SMS template' };
-  if (!context.driver_mob) return { skipped: true, reason: 'driver mobile number is missing' };
+
+  const locationId = eventKey === 'dc_created'
+    ? (context.to_location_id || context.location_id)
+    : (context.from_location_id || context.location_id);
+  const preferenceField = eventKey === 'dc_created' ? 'notify_dc_created_sms' : 'notify_dc_acknowledged_sms';
+  const [customerRows] = locationId ? await db.query(
+    `SELECT cc.id, cc.phone
+     FROM client_contacts cc
+     INNER JOIN clients c ON c.id = cc.client_id
+     WHERE c.location_id = ? AND c.status = 'active'
+       AND cc.is_active = 1 AND cc.${preferenceField} = 1
+       AND cc.phone IS NOT NULL AND TRIM(cc.phone) <> ''`,
+    [locationId]
+  ) : [[]];
+
+  const recipients = [];
+  if (context.driver_mob) recipients.push({ phone: context.driver_mob, audience: 'driver' });
+  for (const row of customerRows) recipients.push({ phone: row.phone, audience: 'customer', contactId: row.id });
+  const seen = new Set();
+  const uniqueRecipients = recipients.filter((item) => {
+    try {
+      const normalized = normalizeIndianMobile(item.phone);
+      if (seen.has(normalized)) return false;
+      seen.add(normalized);
+      item.phone = normalized;
+      return true;
+    } catch (error) {
+      console.warn('[SMS] invalid opted-in contact skipped:', error.message);
+      return false;
+    }
+  });
+  if (!uniqueRecipients.length) return { skipped: true, reason: 'no driver or opted-in customer mobile number' };
+
   const message = addBrandSignature(renderTemplate(templates[0].body_text, context));
-  try {
-    const result = await sendSms({ phoneNumber: context.driver_mob, message, eventKey, referenceType: 'delivery_challan', referenceId: context.challan_id || null });
-    return { ...result, template_id: templates[0].id };
-  } catch (error) {
-    if (error.code === 'ER_DUP_ENTRY') return { skipped: true, reason: 'event notification already recorded' };
-    throw error;
+  const results = [];
+  for (const recipient of uniqueRecipients) {
+    try {
+      const result = await sendSms({
+        phoneNumber: recipient.phone, message, eventKey,
+        referenceType: 'delivery_challan', referenceId: context.challan_id || null,
+        recipientKey: recipient.phone
+      });
+      results.push({ ...result, audience: recipient.audience, contact_id: recipient.contactId || null });
+    } catch (error) {
+      if (error.code === 'ER_DUP_ENTRY') {
+        results.push({ phone_number: recipient.phone, status: 'duplicate_skipped', audience: recipient.audience });
+      } else {
+        results.push({ phone_number: recipient.phone, status: 'failed', error: error.message, audience: recipient.audience });
+        console.error('[SMS] recipient send failed:', error.message);
+      }
+    }
   }
+  return { event_key: eventKey, template_id: templates[0].id, recipients: results };
 };
 
 module.exports = { EVENT_CATALOG, getSettings, getModemStatus, normalizeIndianMobile, renderTemplate, sendSms, notifyEvent };
