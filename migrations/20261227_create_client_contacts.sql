@@ -22,6 +22,4 @@ CREATE TABLE IF NOT EXISTS client_contacts (
   KEY idx_client_contacts_client_active (client_id, is_active),
   KEY idx_client_contacts_email (email),
   KEY idx_client_contacts_phone (phone),
-  CONSTRAINT fk_client_contacts_client
-    FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
