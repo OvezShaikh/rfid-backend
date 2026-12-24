@@ -21,5 +21,5 @@ CREATE TABLE IF NOT EXISTS client_contacts (
   PRIMARY KEY (id),
   KEY idx_client_contacts_client_active (client_id, is_active),
   KEY idx_client_contacts_email (email),
-  KEY idx_client_contacts_phone (phone),
+  KEY idx_client_contacts_phone (phone)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
