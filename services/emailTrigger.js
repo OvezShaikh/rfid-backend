@@ -14,6 +14,44 @@ function render(str, vars) {
   });
 }
 
+async function resolveCustomerContactEmails(eventKey, context = {}) {
+  let locationId = null;
+  let preferenceField = null;
+  if (eventKey === 'dc_created') {
+    locationId = context.to_location_id || context.location_id || null;
+    preferenceField = 'notify_dc_created_email';
+  } else if (eventKey === 'dc_acknowledged') {
+    locationId = context.from_location_id || context.location_id || null;
+    preferenceField = 'notify_dc_acknowledged_email';
+  } else if (String(eventKey).startsWith('mis_')) {
+    locationId = context.location_id || null;
+    preferenceField = 'notify_mis_email';
+  } else if (eventKey === 'dock_tat_daily') {
+    const [rows] = await db.query(
+      `SELECT DISTINCT cc.email
+       FROM client_contacts cc
+       INNER JOIN clients c ON c.id = cc.client_id
+       WHERE c.status = 'active' AND cc.is_active = 1
+         AND cc.notify_operational_email = 1
+         AND cc.email IS NOT NULL AND TRIM(cc.email) <> ''`
+    );
+    return rows.map(row => String(row.email).trim().toLowerCase());
+  } else {
+    return [];
+  }
+  if (!locationId) return [];
+  const [rows] = await db.query(
+    `SELECT DISTINCT cc.email
+     FROM client_contacts cc
+     INNER JOIN clients c ON c.id = cc.client_id
+     WHERE c.location_id = ? AND c.status = 'active'
+       AND cc.is_active = 1 AND cc.${preferenceField} = 1
+       AND cc.email IS NOT NULL AND TRIM(cc.email) <> ''`,
+    [locationId]
+  );
+  return rows.map(row => String(row.email).trim().toLowerCase());
+}
+
 async function resolveRecipients(locationId, options = {}) {
   const strictLocation = options.strictLocation === true;
   if (strictLocation && !locationId) return [];
@@ -92,7 +130,12 @@ const finalRecipients = options.locationOnlyRecipients === true
   ? recipients
   : (override && override.length ? override : recipients);
 
-if (finalRecipients.length === 0) {
+// Add only customer contacts that a Super Admin explicitly subscribed.
+// Existing group, legacy and override recipients retain their previous behaviour.
+const customerEmails = await resolveCustomerContactEmails(eventKey, context);
+const combinedRecipients = [...new Set([...finalRecipients, ...customerEmails].map(email => String(email).trim().toLowerCase()).filter(Boolean))];
+
+if (combinedRecipients.length === 0) {
   console.warn(`[email] no recipients for location ${locationId} on "${eventKey}" — skipping`);
   return { skipped: true, reason: 'no recipients' };
 }
@@ -117,7 +160,7 @@ if (finalRecipients.length === 0) {
   try {
     const mailOptions = {
       from: `"${process.env.SMTP_FROM_NAME || 'RFID Tracking Pool'}" <${process.env.SMTP_FROM_EMAIL || 'info@unostar.in'}>`,
-      to: finalRecipients.join(', '),
+      to: combinedRecipients.join(', '),
       subject, text, html,
     };
 
@@ -142,8 +185,8 @@ if (finalRecipients.length === 0) {
       [info.messageId || null, logId]
     );
 
-    console.log(`[email] ${eventKey} → ${finalRecipients.length} recipient(s) in ${Date.now() - startedAt}ms`);
-    return { sent: true, recipients: finalRecipients.length, messageId: info.messageId, logId };
+    console.log(`[email] ${eventKey} → ${combinedRecipients.length} recipient(s) in ${Date.now() - startedAt}ms`);
+    return { sent: true, recipients: combinedRecipients.length, messageId: info.messageId, logId };
   } catch (err) {
     await db.query(
       `UPDATE email_log SET status='failed', error_message=? WHERE id=?`,
