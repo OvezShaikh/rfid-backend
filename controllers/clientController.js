@@ -70,12 +70,12 @@ function validateContactChannels(body, email, phone) {
   const wantsSms = ['notify_dc_created_sms', 'notify_dc_acknowledged_sms']
     .some((field) => body[field] === true || body[field] === 1);
   if (wantsEmail && !email) return 'An email address is required for email notifications.';
-  if (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return 'Enter a valid email address.';
+  if (email && !/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(email)) return 'Enter a valid email address.';
   if (wantsSms && !phone) return 'A mobile number is required for SMS notifications.';
   if (wantsSms) {
-    const digits = phone.replace(/\\D/g, '');
+    const digits = phone.replace(/\D/g, '');
     const mobile = digits.length === 10 ? digits : (digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : '');
-    if (!/^[6-9]\\d{9}$/.test(mobile)) return 'SMS contacts must use a valid Indian 10-digit mobile number.';
+    if (!/^[6-9]\d{9}$/.test(mobile)) return 'SMS contacts must use a valid Indian 10-digit mobile number.';
   }
   return null;
 }
