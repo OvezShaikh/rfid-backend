@@ -46,3 +46,85 @@ exports.deleteClient = async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 };
+
+// ── 4. SUPER-ADMIN CUSTOMER CONTACTS ──
+// Separate from clients.email / clients.phone so existing recipient data is preserved.
+const CONTACT_FIELDS = [
+  'notify_dc_created_email', 'notify_dc_created_sms',
+  'notify_dc_acknowledged_email', 'notify_dc_acknowledged_sms',
+  'notify_mis_email', 'notify_operational_email'
+];
+
+exports.getClientContacts = async (req, res) => {
+  try {
+    const [clients] = await db.query('SELECT id FROM clients WHERE id = ? LIMIT 1', [req.params.id]);
+    if (!clients.length) return res.status(404).json({ error: 'Client not found.' });
+    const [rows] = await db.query(
+      'SELECT * FROM client_contacts WHERE client_id = ? ORDER BY is_active DESC, contact_name ASC',
+      [req.params.id]
+    );
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+exports.createClientContact = async (req, res) => {
+  const body = req.body || {};
+  const name = String(body.contact_name || '').trim();
+  const email = String(body.email || '').trim().toLowerCase();
+  const phone = String(body.phone || '').trim();
+  if (!name) return res.status(400).json({ error: 'Contact name is required.' });
+  if (!email && !phone) return res.status(400).json({ error: 'Add at least an email address or mobile number.' });
+  try {
+    const [clients] = await db.query('SELECT id FROM clients WHERE id = ? LIMIT 1', [req.params.id]);
+    if (!clients.length) return res.status(404).json({ error: 'Client not found.' });
+    const values = CONTACT_FIELDS.map((field) => body[field] === true || body[field] === 1 ? 1 : 0);
+    const [result] = await db.query(
+      `INSERT INTO client_contacts
+       (client_id, contact_name, role, email, phone, is_active, ${CONTACT_FIELDS.join(', ')})
+       VALUES (?, ?, ?, ?, ?, ?, ${CONTACT_FIELDS.map(() => '?').join(', ')})`,
+      [req.params.id, name, String(body.role || '').trim() || null, email || null, phone || null,
+       body.is_active === false || body.is_active === 0 ? 0 : 1, ...values]
+    );
+    res.status(201).json({ success: true, id: result.insertId, message: 'Customer contact added. Notifications remain off unless explicitly enabled.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+exports.updateClientContact = async (req, res) => {
+  const body = req.body || {};
+  const name = String(body.contact_name || '').trim();
+  const email = String(body.email || '').trim().toLowerCase();
+  const phone = String(body.phone || '').trim();
+  if (!name) return res.status(400).json({ error: 'Contact name is required.' });
+  if (!email && !phone) return res.status(400).json({ error: 'Add at least an email address or mobile number.' });
+  try {
+    const values = CONTACT_FIELDS.map((field) => body[field] === true || body[field] === 1 ? 1 : 0);
+    const [result] = await db.query(
+      `UPDATE client_contacts SET contact_name = ?, role = ?, email = ?, phone = ?, is_active = ?,
+       ${CONTACT_FIELDS.map((field) => field + ' = ?').join(', ')}, updated_at = CURRENT_TIMESTAMP
+       WHERE id = ? AND client_id = ?`,
+      [name, String(body.role || '').trim() || null, email || null, phone || null,
+       body.is_active === false || body.is_active === 0 ? 0 : 1, ...values, req.params.contactId, req.params.id]
+    );
+    if (!result.affectedRows) return res.status(404).json({ error: 'Customer contact not found.' });
+    res.json({ success: true, message: 'Customer contact updated.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+
+exports.deleteClientContact = async (req, res) => {
+  try {
+    const [result] = await db.query(
+      'DELETE FROM client_contacts WHERE id = ? AND client_id = ?',
+      [req.params.contactId, req.params.id]
+    );
+    if (!result.affectedRows) return res.status(404).json({ error: 'Customer contact not found.' });
+    res.json({ success: true, message: 'Customer contact deleted.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
