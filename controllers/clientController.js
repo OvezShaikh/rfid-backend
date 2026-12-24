@@ -221,9 +221,8 @@ exports.getRecipientDirectory = async (_req, res) => {
         cc.email,
         cc.phone
       FROM clients c
-      INNER JOIN client_contacts cc ON cc.client_id = c.id
+      LEFT JOIN client_contacts cc ON cc.client_id = c.id AND cc.is_active = 1
       WHERE LOWER(COALESCE(c.status, 'active')) = 'active'
-        AND cc.is_active = 1
       ORDER BY c.name ASC, cc.contact_name ASC
     `);
 
@@ -236,13 +235,15 @@ exports.getRecipientDirectory = async (_req, res) => {
           contacts: []
         });
       }
-      clients.get(row.client_id).contacts.push({
-        id: row.contact_id,
-        contact_name: row.contact_name,
-        role: row.role,
-        email: row.email,
-        phone: row.phone
-      });
+      if (row.contact_id) {
+        clients.get(row.client_id).contacts.push({
+          id: row.contact_id,
+          contact_name: row.contact_name,
+          role: row.role,
+          email: row.email,
+          phone: row.phone
+        });
+      }
     }
 
     return res.json(Array.from(clients.values()));
