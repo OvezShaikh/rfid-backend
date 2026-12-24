@@ -11,7 +11,18 @@ const requireSuperAdmin = (req, res, next) => {
   next();
 };
 
-// Apply the token check and the role check to ALL routes in this file
+// Manual communications can read active client contacts, but only Super Admin
+// retains permission to create, edit or delete client/contact records.
+const requireCommunicationsAdmin = (req, res, next) => {
+  if (![1, 2].includes(Number(req.user?.role_id))) {
+    return res.status(403).json({ error: 'Access denied. Admin or Super Admin privileges required.' });
+  }
+  next();
+};
+
+router.get('/recipient-directory', verifyToken, requireCommunicationsAdmin, clientController.getRecipientDirectory);
+
+// All client management routes below remain Super Admin-only.
 router.use(verifyToken, requireSuperAdmin);
 
 router.get('/', clientController.getClients);
