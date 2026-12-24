@@ -11,7 +11,6 @@ CREATE TABLE IF NOT EXISTS client_contacts (
   is_active TINYINT(1) NOT NULL DEFAULT 1,
   notify_dc_created_email TINYINT(1) NOT NULL DEFAULT 0,
   notify_dc_created_sms TINYINT(1) NOT NULL DEFAULT 0,
-  notify_dc_acknowledged_email TINYINT(1) NOT NULL DEFAULT 0,
   notify_dc_acknowledged_sms TINYINT(1) NOT NULL DEFAULT 0,
   notify_mis_email TINYINT(1) NOT NULL DEFAULT 0,
   notify_operational_email TINYINT(1) NOT NULL DEFAULT 0,
