@@ -156,10 +156,11 @@ const notifyEvent = async (eventKey, context = {}) => {
   });
   if (!uniqueRecipients.length) return { skipped: true, reason: 'no driver or opted-in customer mobile number' };
 
-  const message = addBrandSignature(renderTemplate(templates[0].body_text, context));
   const results = [];
   for (const recipient of uniqueRecipients) {
     try {
+      const messageContext = recipient.audience === 'customer' ? { ...context, driver_mob: '' } : context;
+      const message = addBrandSignature(renderTemplate(templates[0].body_text, messageContext));
       const result = await sendSms({
         phoneNumber: recipient.phone, message, eventKey,
         referenceType: 'delivery_challan', referenceId: context.challan_id || null,
