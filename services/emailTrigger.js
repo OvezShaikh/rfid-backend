@@ -20,9 +20,6 @@ async function resolveCustomerContactEmails(eventKey, context = {}) {
   if (eventKey === 'dc_created') {
     locationId = context.to_location_id || context.location_id || null;
     preferenceField = 'notify_dc_created_email';
-  } else if (eventKey === 'dc_acknowledged' || eventKey === 'dc_received') {
-    locationId = context.from_location_id || context.location_id || null;
-    preferenceField = 'notify_dc_acknowledged_email';
   } else if (String(eventKey).startsWith('mis_')) {
     locationId = context.location_id || null;
     preferenceField = 'notify_mis_email';
