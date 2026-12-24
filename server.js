@@ -18,6 +18,7 @@ const clientRoutes = require('./routes/clientRoutes');
 const emailRoutes = require('./routes/emailRoutes');
 const emailComposerController = require('./controllers/emailComposerController');
 const reportScheduleRoutes = require('./routes/reportScheduleRoutes');
+const smsRoutes = require('./routes/smsRoutes');
 
 const app = express();
 
@@ -50,6 +51,8 @@ app.use('/api/devices', deviceRoutes);
 app.use('/api/clients', clientRoutes);
 app.use('/api', verifyToken, emailRoutes);
 app.use('/api/report-schedule', verifyToken, reportScheduleRoutes);
+// SMS administration is restricted to Admin and Super Admin; the provider remains mock-only.
+app.use('/api/sms', verifyToken, requireRole([1, 2]), smsRoutes);
 
 const PORT = process.env.PORT || 5000;
 const { startScheduler } = require('./services/reportScheduler');
