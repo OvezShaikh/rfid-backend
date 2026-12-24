@@ -23,4 +23,4 @@ The event metadata migration adds `event_key`, `reference_type`, and `reference_
 
 ## Modem compatibility and operational requirements
 The generic AT-command implementation must be validated against the exact modem make/model and firmware before production use. Some devices expose multiple COM ports; use the modem's AT-command port, not its diagnostic or data port. Baud rate, flow control and supported AT commands vary by model.
-Use a controlled test recipient and confirm carrier/SIM permissions, balance, SMS service and applicable Indian TRAI/DLT/consent requirements before enabling business notifications. Standard SMS is text-only; the Unostar signature is plain text and cannot include an image logo.
+Use an approved recipient for the first live SMS and confirm carrier/SIM permissions, balance, SMS service and applicable Indian TRAI/DLT/consent requirements before enabling business notifications. Standard SMS is text-only; the Unostar signature is plain text and cannot include an image logo.
