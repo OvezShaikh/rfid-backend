@@ -44,6 +44,14 @@ try {
   } else {
     if (-not $PhoneNumber -or -not $Message) { throw 'Recipient and message are required.' }
     $serial.DiscardInBuffer()
+    $serial.Write("AT+CPIN?`r")
+    $simCheck = Read-Until $serial 'OK' 5000
+    if ($simCheck -notmatch 'READY') { throw 'The SIM is not ready. Check SIM PIN or SIM status.' }
+    $serial.DiscardInBuffer()
+    $serial.Write("AT+CREG?`r")
+    $networkCheck = Read-Until $serial 'OK' 5000
+    if (($networkCheck -notmatch '\\+CREG:\\s*\\d,1') -and ($networkCheck -notmatch '\\+CREG:\\s*\\d,5')) { throw 'The modem is not registered on the mobile network.' }
+    $serial.DiscardInBuffer()
     $serial.Write("AT+CMGF=1`r")
     $null = Read-Until $serial 'OK' 5000
     $serial.DiscardInBuffer()
