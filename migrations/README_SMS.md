@@ -14,10 +14,11 @@ The initial migration is `20261224_create_sms_notifications.sql`. The SMS event 
 Apply reviewed migrations in date order, only once, after taking a backup of the intended database. Migrations are manual; deployment workflows do not execute them. The 20261227 migration creates only the new `client_contacts` table; it does not alter existing client email/phone columns or existing email/RFID tables. All notification preferences default OFF. The 20261228 migration adds a recipient key to `sms_log`, retains existing rows, replaces the old one-recipient-per-event unique index with a per-recipient unique index, and enables one event to reach multiple distinct opted-in contacts. It requires the 20261225 event metadata migration. No migration has been executed as part of this feature-branch work.
 
 ## Automated events
-- `dc_created`: after a delivery challan is committed, uses the active template and driver mobile saved on that challan.
-- `dc_acknowledged`: after destination acknowledgement is committed, uses the active template and the same challan driver mobile.
-- If the driver mobile is missing or no active template exists, the event is skipped.
-- A unique event/reference index prevents duplicate records for the same challan event.
+- `dc_created`: after a delivery challan is committed, sends the active SMS template to the driver and any active customer contacts subscribed at the destination location. Existing `dc_created` email recipients are retained and opted-in destination contacts are appended.
+- `dc_acknowledged`: after destination acknowledgement is committed, sends the active SMS template to the driver and any active customer contacts subscribed at the dispatch/origin location.
+- `dc_received`: after acknowledgement is committed, uses the existing DC Received email template and sends to dispatch/origin location email groups plus opted-in customer contacts.
+- A missing driver mobile does not block opted-in customer SMS. If no eligible recipient or active template exists, the event is skipped.
+- A unique event/reference/recipient index prevents duplicate sends to the same number for the same challan event.
 - Stock scan dispatch/receipt events remain outside this release because their current transaction flows do not reliably carry a driver mobile recipient.
 
 ## Modem compatibility and operational requirements
