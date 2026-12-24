@@ -204,3 +204,50 @@ exports.deleteClientContact = async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 };
+
+
+// Read-only directory for manual communications recipient selection.
+// Admin and Super Admin may view active client contacts; client management
+// mutations remain Super Admin-only.
+exports.getRecipientDirectory = async (_req, res) => {
+  try {
+    const [rows] = await db.query(`
+      SELECT
+        c.id AS client_id,
+        c.name AS client_name,
+        cc.id AS contact_id,
+        cc.contact_name,
+        cc.role,
+        cc.email,
+        cc.phone
+      FROM clients c
+      INNER JOIN client_contacts cc ON cc.client_id = c.id
+      WHERE LOWER(COALESCE(c.status, 'active')) = 'active'
+        AND cc.is_active = 1
+      ORDER BY c.name ASC, cc.contact_name ASC
+    `);
+
+    const clients = new Map();
+    for (const row of rows) {
+      if (!clients.has(row.client_id)) {
+        clients.set(row.client_id, {
+          id: row.client_id,
+          name: row.client_name,
+          contacts: []
+        });
+      }
+      clients.get(row.client_id).contacts.push({
+        id: row.contact_id,
+        contact_name: row.contact_name,
+        role: row.role,
+        email: row.email,
+        phone: row.phone
+      });
+    }
+
+    return res.json(Array.from(clients.values()));
+  } catch (err) {
+    console.error('[CLIENT RECIPIENT DIRECTORY]', err);
+    return res.status(500).json({ error: 'Unable to load client communication recipients.' });
+  }
+};
