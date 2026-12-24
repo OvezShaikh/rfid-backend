@@ -1,5 +1,6 @@
 const db = require('../config/db');
 const challanDocument = require('../services/challanDocument');
+const smsService = require('../services/smsService');
 
 exports.getByToken = async (req, res) => {
   try {
@@ -72,6 +73,22 @@ exports.confirm = async (req, res) => {
     await conn.commit();
 
     const [userRows] = await db.query('SELECT username FROM users WHERE id = ? LIMIT 1', [req.user.id]);
+    // SMS notification runs after the acknowledgement transaction commits; it cannot undo the acknowledgement.
+    try {
+      const [dcRows] = await db.query(
+        `SELECT dc.id AS challan_id, dc.challan_no AS dc_number, dc.vehicle_no, dc.driver_name, dc.driver_mob,
+                l1.location_name AS from_location, l2.location_name AS to_location
+         FROM delivery_challans dc
+         LEFT JOIN locations l1 ON l1.id = dc.from_location_id
+         LEFT JOIN locations l2 ON l2.id = dc.to_location_id
+         WHERE dc.id = ? LIMIT 1`, [ack.challan_id]
+      );
+      if (dcRows.length) {
+        await smsService.notifyEvent('dc_acknowledged', { ...dcRows[0], acknowledged_by: userRows[0]?.username || req.user.username });
+      }
+    } catch (smsError) {
+      console.error('[SMS] dc_acknowledged notification failed:', smsError.message);
+    }
     return res.json({
       success: true,
       acknowledgement_status: 'acknowledged',
