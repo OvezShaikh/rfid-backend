@@ -120,15 +120,23 @@ const notifyEvent = async (eventKey, context = {}) => {
     ? (context.to_location_id || context.location_id)
     : (context.from_location_id || context.location_id);
   const preferenceField = eventKey === 'dc_created' ? 'notify_dc_created_sms' : 'notify_dc_acknowledged_sms';
-  const [customerRows] = locationId ? await db.query(
-    `SELECT cc.id, cc.phone
-     FROM client_contacts cc
-     INNER JOIN clients c ON c.id = cc.client_id
-     WHERE c.location_id = ? AND c.status = 'active'
-       AND cc.is_active = 1 AND cc.${preferenceField} = 1
-       AND cc.phone IS NOT NULL AND TRIM(cc.phone) <> ''`,
-    [locationId]
-  ) : [[]];
+  let customerRows = [];
+  if (locationId) {
+    try {
+      [customerRows] = await db.query(
+        `SELECT cc.id, cc.phone
+         FROM client_contacts cc
+         INNER JOIN clients c ON c.id = cc.client_id
+         WHERE c.location_id = ? AND c.status = 'active'
+           AND cc.is_active = 1 AND cc.${preferenceField} = 1
+           AND cc.phone IS NOT NULL AND TRIM(cc.phone) <> ''`,
+        [locationId]
+      );
+    } catch (contactError) {
+      // A missing/unavailable contact directory must not suppress the existing driver SMS.
+      console.warn('[SMS] customer contact lookup skipped; preserving driver notification:', contactError.message);
+    }
+  }
 
   const recipients = [];
   if (context.driver_mob) recipients.push({ phone: context.driver_mob, audience: 'driver' });
