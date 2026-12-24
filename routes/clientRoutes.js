@@ -15,6 +15,10 @@ const requireSuperAdmin = (req, res, next) => {
 router.use(verifyToken, requireSuperAdmin);
 
 router.get('/', clientController.getClients);
+router.get('/:id/contacts', clientController.getClientContacts);
+router.post('/:id/contacts', clientController.createClientContact);
+router.put('/:id/contacts/:contactId', clientController.updateClientContact);
+router.delete('/:id/contacts/:contactId', clientController.deleteClientContact);
 router.post('/', clientController.createClient);
 router.delete('/:id', clientController.deleteClient);
 
