@@ -4,6 +4,7 @@ const router = express.Router();
 
 router.get('/events', controller.getEvents);
 router.get('/settings', controller.getSettings);
+router.get('/modem/status', controller.getModemStatus);
 router.put('/settings', controller.updateSettings);
 router.get('/templates', controller.listTemplates);
 router.post('/templates', controller.createTemplate);
