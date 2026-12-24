@@ -78,8 +78,27 @@ exports.sendComposedEmail = async (req, res) => {
     await db.query("UPDATE email_log SET status='sent', message_id=?, sent_at=NOW() WHERE id=?", [info.messageId || null, log.insertId]);
     return res.json({ success: true, logId: log.insertId, messageId: info.messageId || null });
   } catch (error) {
-    await db.query("UPDATE email_log SET status='failed', error_message=? WHERE id=?", [error.message, log.insertId]);
-    return res.status(502).json({ error: 'Email delivery failed. Check SMTP configuration and delivery log.' });
+    console.error('[MANUAL EMAIL DEBUG]', {
+      message: error.message,
+      code: error.code,
+      command: error.command,
+      responseCode: error.responseCode,
+      response: error.response,
+      stack: error.stack,
+    });
+
+    try {
+      await db.query(
+        "UPDATE email_log SET status='failed', error_message=? WHERE id=?",
+        [String(error.message).slice(0, 1000), log.insertId]
+      );
+    } catch (dbError) {
+      console.error('[MANUAL EMAIL DB LOG UPDATE FAILED]', dbError.message);
+    }
+
+    return res.status(502).json({
+      error: 'Email delivery failed. Check server delivery logs.'
+    });
   }
 };
 
