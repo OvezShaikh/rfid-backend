@@ -98,15 +98,20 @@ exports.deleteClient = async (req, res) => {
 // Separate from clients.email / clients.phone so existing recipient data is preserved.
 const CONTACT_FIELDS = [
   'notify_dc_created_email', 'notify_dc_created_sms',
-  'notify_dc_acknowledged_sms',
-  'notify_mis_email', 'notify_operational_email'
+  'notify_dc_acknowledged_email', 'notify_dc_acknowledged_sms',
+  'notify_mis_email', 'notify_mis_sms',
+  'notify_operational_email', 'notify_operational_sms'
 ];
 
 function validateContactChannels(body, email, phone) {
-  const wantsEmail = ['notify_dc_created_email', 'notify_mis_email', 'notify_operational_email']
-    .some((field) => body[field] === true || body[field] === 1);
-  const wantsSms = ['notify_dc_created_sms', 'notify_dc_acknowledged_sms']
-    .some((field) => body[field] === true || body[field] === 1);
+  const wantsEmail = [
+    'notify_dc_created_email', 'notify_dc_acknowledged_email',
+    'notify_mis_email', 'notify_operational_email'
+  ].some((field) => body[field] === true || body[field] === 1);
+  const wantsSms = [
+    'notify_dc_created_sms', 'notify_dc_acknowledged_sms',
+    'notify_mis_sms', 'notify_operational_sms'
+  ].some((field) => body[field] === true || body[field] === 1);
   if (wantsEmail && !email) return 'An email address is required for email notifications.';
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return 'Enter a valid email address.';
   if (wantsSms && !phone) return 'A mobile number is required for SMS notifications.';
