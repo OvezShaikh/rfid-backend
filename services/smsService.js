@@ -51,8 +51,8 @@ const sendSms = async ({ phoneNumber, message, userId, eventKey = null, referenc
   }
 
   const [result] = await db.query(
-    'INSERT INTO sms_log (phone_number, message_text, event_key, reference_type, reference_id, status, created_by) VALUES (?, ?, ?, ?, ?, \\'simulated\\', ?)',
-    [recipient, body, eventKey, referenceType, referenceId, userId || null]
+    'INSERT INTO sms_log (phone_number, message_text, event_key, reference_type, reference_id, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [recipient, body, eventKey, referenceType, referenceId, 'simulated', userId || null]
   );
   return { id: result.insertId, phone_number: recipient, status: 'simulated', message: 'Mock test recorded only. No SMS was sent to the mobile network.' };
 };
