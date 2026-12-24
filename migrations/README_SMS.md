@@ -16,7 +16,6 @@ Apply reviewed migrations in date order, only once, after taking a backup of the
 ## Automated events
 - `dc_created`: after a delivery challan is committed, sends the active SMS template to the driver and any active customer contacts subscribed at the destination location. Existing `dc_created` email recipients are retained and opted-in destination contacts are appended.
 - `dc_acknowledged`: after destination acknowledgement is committed, sends the active SMS template to the driver and any active customer contacts subscribed at the dispatch/origin location.
-- `dc_received`: after acknowledgement is committed, uses the existing DC Received email template and sends to dispatch/origin location email groups plus opted-in customer contacts.
 - A missing driver mobile does not block opted-in customer SMS. If no eligible recipient or active template exists, the event is skipped.
 - A unique event/reference/recipient index prevents duplicate sends to the same number for the same challan event.
 - Stock scan dispatch/receipt events remain outside this release because their current transaction flows do not reliably carry a driver mobile recipient.
@@ -28,9 +27,9 @@ Use an approved recipient for the first live SMS and confirm carrier/SIM permiss
 
 ## Customer contact routing
 - The existing Client Directory remains Super Admin-only. Multiple contacts are stored in a new additive `client_contacts` table; legacy `clients.email` and `clients.phone` are retained unchanged.
-- Customer DC-created email/SMS subscriptions are resolved against the destination location. DC-acknowledged email/SMS subscriptions are resolved against the dispatch/origin location.
+- Customer DC-created email/SMS subscriptions are resolved against the destination location. DC-acknowledged customer SMS subscriptions are resolved against the dispatch/origin location.
 - Location-specific MIS email subscriptions use `notify_mis_email`. Dock TAT email subscriptions use only contacts explicitly marked `notify_operational_email`.
-- Existing email group recipients, legacy recipients, templates, SMTP transport, attachments, logo and email log pipeline are retained. Opted-in contacts are appended and de-duplicated; no contact is notified unless its relevant preference is enabled.
+- Existing email group recipients, legacy recipients, templates, SMTP transport, attachments, logo and email log pipeline are retained. Opted-in contacts are appended only to existing DC-created, location MIS and Dock TAT email events; no new email event is activated. No contact is notified unless its relevant preference is enabled.
 - Driver SMS remains in place. Customer SMS is sent only to active contacts with the matching SMS preference enabled. Duplicate protection is per event, challan and normalized recipient number.
 - Contacts with subscriptions block deletion of their parent client until the contacts are deliberately removed. This application-level guard prevents accidental loss of the new contact records.
 - MIS SMS is not supported/enabled. Customer contacts are not automatically enrolled in any notification.
