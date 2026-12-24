@@ -31,5 +31,5 @@ Use an approved recipient for the first live SMS and confirm carrier/SIM permiss
 - Location-specific MIS email subscriptions use `notify_mis_email`. Dock TAT email subscriptions use only contacts explicitly marked `notify_operational_email`.
 - Existing email group recipients, legacy recipients, templates, SMTP transport, attachments, logo and email log pipeline are retained. Opted-in contacts are appended and de-duplicated; no contact is notified unless its relevant preference is enabled.
 - Driver SMS remains in place. Customer SMS is sent only to active contacts with the matching SMS preference enabled. Duplicate protection is per event, challan and normalized recipient number.
-- Contacts with subscriptions block deletion of their parent client until the contacts are deliberately removed. This prevents accidental loss of the new contact records.
+- Contacts with subscriptions block deletion of their parent client until the contacts are deliberately removed. This application-level guard prevents accidental loss of the new contact records.
 - MIS SMS is not supported/enabled. Customer contacts are not automatically enrolled in any notification.
