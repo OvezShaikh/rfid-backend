@@ -15,10 +15,10 @@ exports.getSettings = asyncHandler(async (req, res) => {
 exports.updateSettings = asyncHandler(async (req, res) => {
   const { mode, modem_port, modem_baud_rate } = req.body || {};
   if (mode !== undefined && mode !== 'mock') return res.status(400).json({ error: 'Only mock mode is available until the modem is identified and verified.' });
-  if (modem_port !== undefined && modem_port !== null && !/^COM\\d{1,3}$/i.test(String(modem_port).trim())) return res.status(400).json({ error: 'Modem port must look like COM3 or COM12.' });
+  if (modem_port !== undefined && modem_port !== null && !/^COM\d{1,3}$/i.test(String(modem_port).trim())) return res.status(400).json({ error: 'Modem port must look like COM3 or COM12.' });
   const baud = modem_baud_rate === undefined ? 9600 : Number(modem_baud_rate);
   if (!Number.isInteger(baud) || baud < 1200 || baud > 115200) return res.status(400).json({ error: 'Baud rate must be between 1200 and 115200.' });
-  await db.query(`UPDATE sms_settings SET mode = 'mock', modem_port = ?, modem_baud_rate = ?, updated_by = ? WHERE id = 1`, [modem_port ? String(modem_port).trim().toUpperCase() : null, baud, req.user?.id || null]);
+  await db.query(\`UPDATE sms_settings SET mode = 'mock', modem_port = ?, modem_baud_rate = ?, updated_by = ? WHERE id = 1\`, [modem_port ? String(modem_port).trim().toUpperCase() : null, baud, req.user?.id || null]);
   res.json({ message: 'SMS settings saved. Mock mode remains enforced; no real SMS can be sent.' });
 });
 exports.listTemplates = asyncHandler(async (req, res) => {
@@ -53,16 +53,16 @@ exports.send = asyncHandler(async (req, res) => {
 });
 exports.listLogs = asyncHandler(async (req, res) => {
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
-  const [rows] = await db.query(`SELECT id, phone_number, message_text, event_key, status, provider_message_id, error_message, created_by, created_at, sent_at FROM sms_log ORDER BY id DESC LIMIT ?`, [limit]);
+  const [rows] = await db.query(\`SELECT id, phone_number, message_text, event_key, status, provider_message_id, error_message, created_by, created_at, sent_at FROM sms_log ORDER BY id DESC LIMIT ?\`, [limit]);
   res.json(rows);
 });
 exports.listDeliveryLog = asyncHandler(async (req, res) => {
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 100, 1), 200);
-  const [emails] = await db.query(`SELECT id, event_key, recipients AS recipient, subject AS summary, status, error_message, created_at, sent_at FROM email_log ORDER BY id DESC LIMIT ?`, [limit]);
-  const [sms] = await db.query(`SELECT id, event_key, phone_number AS recipient, message_text AS summary, status, error_message, created_at, sent_at FROM sms_log ORDER BY id DESC LIMIT ?`, [limit]);
+  const [emails] = await db.query(\`SELECT id, event_key, recipients AS recipient, subject AS summary, status, error_message, created_at, sent_at FROM email_log ORDER BY id DESC LIMIT ?\`, [limit]);
+  const [sms] = await db.query(\`SELECT id, event_key, phone_number AS recipient, message_text AS summary, status, error_message, created_at, sent_at FROM sms_log ORDER BY id DESC LIMIT ?\`, [limit]);
   const rows = [
-    ...emails.map((row) => ({ ...row, channel: 'Email', log_id: `email-${row.id}` })),
-    ...sms.map((row) => ({ ...row, channel: 'SMS', log_id: `sms-${row.id}` }))
+    ...emails.map((row) => ({ ...row, channel: 'Email', log_id: \`email-\${row.id}\` })),
+    ...sms.map((row) => ({ ...row, channel: 'SMS', log_id: \`sms-\${row.id}\` }))
   ].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, limit);
   res.json(rows);
 });
