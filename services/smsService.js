@@ -13,7 +13,7 @@ const normalizeIndianMobile = (input) => {
     error.statusCode = 400;
     throw error;
   }
-  return \`+91\${normalized}\`;
+  return '+91' + normalized;
 };
 
 const getSettings = async () => {
@@ -34,7 +34,7 @@ const renderTemplate = (template, variables = {}) =>
 
 const addBrandSignature = (message) => {
   const body = String(message || '').trim();
-  return /unostar/i.test(body) ? body : \`\${body}\n\n— Unostar Value Chain\`;
+  return /unostar/i.test(body) ? body : body + '\n\n— Unostar Value Chain';
 };
 
 const sendSms = async ({ phoneNumber, message, userId, eventKey = null, referenceType = null, referenceId = null }) => {
@@ -51,8 +51,7 @@ const sendSms = async ({ phoneNumber, message, userId, eventKey = null, referenc
   }
 
   const [result] = await db.query(
-    \`INSERT INTO sms_log (phone_number, message_text, event_key, reference_type, reference_id, status, created_by)
-     VALUES (?, ?, ?, ?, ?, 'simulated', ?)\`,
+    'INSERT INTO sms_log (phone_number, message_text, event_key, reference_type, reference_id, status, created_by) VALUES (?, ?, ?, ?, ?, \\'simulated\\', ?)',
     [recipient, body, eventKey, referenceType, referenceId, userId || null]
   );
   return { id: result.insertId, phone_number: recipient, status: 'simulated', message: 'Mock test recorded only. No SMS was sent to the mobile network.' };
