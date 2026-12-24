@@ -10,9 +10,8 @@
 - The existing 'simulated' enum value is retained only for historical records. New requests never create simulated sends.
 
 ## Database migrations
-The initial migration is `20261224_create_sms_notifications.sql`. The SMS event metadata migration is `20261225_enhance_sms_automation.sql`. The live-mode migration is `20261226_enable_live_sms_mode.sql`.
-All three migrations affect only the three SMS tables. Apply them in date order. The live-mode migration changes only `sms_settings.mode`; it does not delete SMS log history. They must be reviewed, backed up, approved and applied manually once to the intended database. Deployment workflows do not execute them.
-The event metadata migration adds `event_key`, `reference_type`, and `reference_id` to `sms_log` plus indexes. The live-mode migration changes the SMS settings mode from the legacy mock value to modem-only. Neither migration modifies email or RFID tables.
+The initial migration is `20261224_create_sms_notifications.sql`. The SMS event metadata migration is `20261225_enhance_sms_automation.sql`. The live-mode migration is `20261226_enable_live_sms_mode.sql`. The customer contact directory migration is `20261227_create_client_contacts.sql`. The per-recipient SMS deduplication migration is `20261228_sms_recipient_deduplication.sql`.
+Apply reviewed migrations in date order, only once, after taking a backup of the intended database. Migrations are manual; deployment workflows do not execute them. The 20261227 migration creates only the new `client_contacts` table; it does not alter existing client email/phone columns or existing email/RFID tables. All notification preferences default OFF. The 20261228 migration adds a recipient key to `sms_log`, retains existing rows, replaces the old one-recipient-per-event unique index with a per-recipient unique index, and enables one event to reach multiple distinct opted-in contacts. It requires the 20261225 event metadata migration. No migration has been executed as part of this feature-branch work.
 
 ## Automated events
 - `dc_created`: after a delivery challan is committed, uses the active template and driver mobile saved on that challan.
@@ -24,3 +23,13 @@ The event metadata migration adds `event_key`, `reference_type`, and `reference_
 ## Modem compatibility and operational requirements
 The generic AT-command implementation must be validated against the exact modem make/model and firmware before production use. Some devices expose multiple COM ports; use the modem's AT-command port, not its diagnostic or data port. Baud rate, flow control and supported AT commands vary by model.
 Use an approved recipient for the first live SMS and confirm carrier/SIM permissions, balance, SMS service and applicable Indian TRAI/DLT/consent requirements before enabling business notifications. Standard SMS is text-only; the Unostar signature is plain text and cannot include an image logo.
+
+
+## Customer contact routing
+- The existing Client Directory remains Super Admin-only. Multiple contacts are stored in a new additive `client_contacts` table; legacy `clients.email` and `clients.phone` are retained unchanged.
+- Customer DC-created email/SMS subscriptions are resolved against the destination location. DC-acknowledged email/SMS subscriptions are resolved against the dispatch/origin location.
+- Location-specific MIS email subscriptions use `notify_mis_email`. Dock TAT email subscriptions use only contacts explicitly marked `notify_operational_email`.
+- Existing email group recipients, legacy recipients, templates, SMTP transport, attachments, logo and email log pipeline are retained. Opted-in contacts are appended and de-duplicated; no contact is notified unless its relevant preference is enabled.
+- Driver SMS remains in place. Customer SMS is sent only to active contacts with the matching SMS preference enabled. Duplicate protection is per event, challan and normalized recipient number.
+- Contacts with subscriptions block deletion of their parent client until the contacts are deliberately removed. This prevents accidental loss of the new contact records.
+- MIS SMS is not supported/enabled. Customer contacts are not automatically enrolled in any notification.
