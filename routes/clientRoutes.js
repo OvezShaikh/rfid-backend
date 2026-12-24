@@ -20,6 +20,7 @@ router.post('/:id/contacts', clientController.createClientContact);
 router.put('/:id/contacts/:contactId', clientController.updateClientContact);
 router.delete('/:id/contacts/:contactId', clientController.deleteClientContact);
 router.post('/', clientController.createClient);
+router.put('/:id', clientController.updateClient);
 router.delete('/:id', clientController.deleteClient);
 
 module.exports = router;
