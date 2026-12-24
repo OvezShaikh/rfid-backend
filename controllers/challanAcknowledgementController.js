@@ -1,6 +1,7 @@
 const db = require('../config/db');
 const challanDocument = require('../services/challanDocument');
 const smsService = require('../services/smsService');
+const emailTrigger = require('../services/emailTrigger');
 
 exports.getByToken = async (req, res) => {
   try {
@@ -84,7 +85,21 @@ exports.confirm = async (req, res) => {
          WHERE dc.id = ? LIMIT 1`, [ack.challan_id]
       );
       if (dcRows.length) {
-        await smsService.notifyEvent('dc_acknowledged', { ...dcRows[0], acknowledged_by: userRows[0]?.username || req.user.username });
+        const dc = dcRows[0];
+        const notificationContext = {
+          ...dc,
+          location_id: dc.from_location_id,
+          acknowledged_by: userRows[0]?.username || req.user.username,
+          received_at: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
+        };
+        // Use the existing DC Received template. Restrict the new email to the
+        // dispatch/origin location's groups plus explicitly opted-in contacts.
+        try {
+          await emailTrigger.trigger('dc_received', notificationContext, { locationOnlyRecipients: true });
+        } catch (emailError) {
+          console.error('[email] dc_received notification failed:', emailError.message);
+        }
+        await smsService.notifyEvent('dc_acknowledged', notificationContext);
       }
     } catch (smsError) {
       console.error('[SMS] dc_acknowledged notification failed:', smsError.message);
