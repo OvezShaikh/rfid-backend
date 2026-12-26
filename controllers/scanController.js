@@ -254,7 +254,15 @@ async function notifyScanDcCreatedSms({ challanId, challanNo, fromId, toId, vehi
             driver_mob: '',
             from_location: locationNames.get(Number(fromId)) || String(fromId || ''),
             to_location: locationNames.get(Number(toId)) || String(toId || ''),
-            acknowledgement_url: challanDetails.acknowledgement_url || ''
+            acknowledgement_url: challanDetails.acknowledgement_url || '',
+            // Use the same challan snapshot as the PDF/email so SMS details match the DC.
+            set_ids: (challanDetails.sets || []).map((set) => set.set_id).filter(Boolean).join(', ') || 'None',
+            component_summary: (challanDetails.components || [])
+                .filter((component) => Number(component.qty || 0) > 0)
+                .map((component) => `${component.type}: ${Number(component.qty)}`)
+                .join(', ') || 'No component details',
+            component_count: (challanDetails.components || [])
+                .reduce((total, component) => total + Number(component.qty || 0), 0)
         });
         if (result?.skipped) {
             console.info('[SMS] scan dc_created skipped:', result.reason);
