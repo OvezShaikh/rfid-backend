@@ -329,6 +329,9 @@ async function notifyHandheldMovement({ eventKey, components = [], setIds = [], 
             from_location: locationNames.get(String(fromId)) || '',
             to_location: locationNames.get(String(toId)) || '',
             location_id: locationId || toId || null,
+            location_ids: locationIds,
+            from_location_id: fromId || null,
+            to_location_id: toId || null,
             referenceType: 'handheld_scan',
             referenceId: challanId || null
         });
