@@ -1,6 +1,7 @@
 const db = require('../config/db');
 const historyController = require('./historyController');
 const challanDocument = require('../services/challanDocument');
+const smsService = require('../services/smsService');
 
 const STRICT_CORE = false; // true = refuse to form a set if Pallet, Sleeve or Lid is missing
 
@@ -229,6 +230,45 @@ async function notifyScanDcCreated({ challanId, challanNo, toId, vehicleNo, driv
     } catch (err) {
         // A mail/PDF failure must never roll back a committed dispatch.
         console.error('[email] scan dc_created failed:', err.message);
+    }
+}
+
+
+// Handheld movement SMS is sent only after the RFID transaction commits.
+// The payload is built from scanned RFID component rows; non-RFID layer pads are excluded.
+async function notifyHandheldMovement({ eventKey, components = [], setIds = [], challanId = null, challanNo = null, fromId = null, toId = null, locationId = null }) {
+    try {
+        const locationIds = [...new Set([fromId, toId].filter((id) => id !== null && id !== undefined))];
+        let locationNames = new Map();
+        if (locationIds.length) {
+            const [rows] = await db.query('SELECT id, location_name FROM locations WHERE id IN (?)', [locationIds]);
+            locationNames = new Map(rows.map((row) => [String(row.id), row.location_name]));
+        }
+        const counts = components.reduce((acc, component) => {
+            const type = String(component.type || 'Component').trim();
+            acc[type] = (acc[type] || 0) + 1;
+            return acc;
+        }, {});
+        const componentSummary = Object.entries(counts).map(([type, count]) => `${type}: ${count}`).join(', ') || 'No RFID component details';
+        const effectiveSetIds = [...new Set([
+            ...setIds,
+            ...components.map((component) => component.set_id).filter(Boolean)
+        ])];
+        await smsService.notifyEvent(eventKey, {
+            challan_id: challanId,
+            dc_number: challanNo || '',
+            set_ids: effectiveSetIds.length ? effectiveSetIds.join(', ') : 'Loose components',
+            component_summary: componentSummary,
+            component_count: components.length,
+            from_location: locationNames.get(String(fromId)) || '',
+            to_location: locationNames.get(String(toId)) || '',
+            location_id: locationId || toId || null,
+            referenceType: 'handheld_scan',
+            referenceId: challanId || null
+        });
+    } catch (err) {
+        // SMS failures must never undo or fail a completed RFID movement.
+        console.error('[SMS] handheld movement notification failed:', err.message);
     }
 }
 
@@ -492,6 +532,18 @@ exports.unifiedScan = async (req, res) => {
 
             setsDispatched = allDispatchedSetIds;
             await conn.commit();
+
+            // Notify opted-in destination contacts after the successful handheld dispatch.
+            void notifyHandheldMovement({
+                eventKey: 'component_dispatch',
+                components,
+                setIds: allDispatchedSetIds,
+                challanId,
+                challanNo,
+                fromId: source_location_id,
+                toId: destination_location_id,
+                locationId: destination_location_id
+            });
 
             // Send the DC-created email only after the dispatch transaction commits.
             // Email failures are isolated and must never roll back or fail a successful scan.
@@ -769,6 +821,18 @@ exports.unifiedScan = async (req, res) => {
         }
 
         await conn.commit();
+
+        if (action === 'receive' || action === 'return') {
+            void notifyHandheldMovement({
+                eventKey: action === 'receive' ? 'component_received' : 'component_returned',
+                components,
+                setIds,
+                fromId: source_location_id,
+                toId: destination_location_id,
+                locationId: destination_location_id
+            });
+        }
+
         res.status(200).json({ 
             success: true, 
             message: 'Scan processed successfully.',
@@ -811,7 +875,7 @@ exports.bulkReceive = async (req, res) => {
         await conn.query('UPDATE containers SET status = "received", received_at = NOW() WHERE set_id IN (?)', [setIds]);
         
         // Log history for every component
-        const [setComps] = await conn.query('SELECT asset_id FROM components WHERE set_id IN (?)', [setIds]);
+        const [setComps] = await conn.query('SELECT asset_id, set_id, type FROM components WHERE set_id IN (?)', [setIds]);
         for (const comp of setComps) {
             await historyController.logHistory('RECEIVED', comp.asset_id, { 
                 set_id: comp.set_id,
@@ -821,6 +885,13 @@ exports.bulkReceive = async (req, res) => {
         }
 
         await conn.commit();
+        void notifyHandheldMovement({
+            eventKey: 'component_received',
+            components: setComps,
+            setIds,
+            toId: locationId,
+            locationId
+        });
         res.json({ success: true, message: `${setIds.length} Sets successfully received.`, sets_count: setIds.length });
     } catch (err) {
         await conn.rollback();
@@ -856,7 +927,7 @@ exports.bulkReturn = async (req, res) => {
 
         // Snapshot every component and each set's origin before unlinking.
         const [setComponents] = await conn.query(
-            'SELECT asset_id, set_id FROM components WHERE set_id IN (?)',
+            'SELECT asset_id, set_id, type FROM components WHERE set_id IN (?)',
             [setIds]
         );
         if (setComponents.length === 0) {
@@ -911,6 +982,13 @@ exports.bulkReturn = async (req, res) => {
         }
 
         await conn.commit();
+        void notifyHandheldMovement({
+            eventKey: 'component_returned',
+            components: setComponents,
+            setIds,
+            toId: return_location_id,
+            locationId: return_location_id
+        });
         res.json({ success: true, message: `${setIds.length} Sets successfully returned to hub and disassembled.`, sets_count: setIds.length });
     } catch (err) {
         await conn.rollback();
