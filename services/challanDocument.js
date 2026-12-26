@@ -60,14 +60,20 @@ async function getChallanDataById(challanId) {
   );
 
   const acknowledgement = await getOrCreateAcknowledgement(challanId);
-  const configuredFrontendUrl = process.env.FRONTEND_URL || 'https://rfid-frontend-bice.vercel.app';
-  const frontendBaseUrl = configuredFrontendUrl.endsWith('/') ? configuredFrontendUrl.slice(0, -1) : configuredFrontendUrl;
-  const acknowledgementUrl = frontendBaseUrl + '/acknowledge/' + acknowledgement.token;
-  const acknowledgementQr = await QRCode.toDataURL(acknowledgementUrl, {
-    errorCorrectionLevel: 'H',
-    margin: 1,
-    width: 180,
-  });
+  // Never fall back to a hard-coded localhost or unrelated hosting URL.
+  // If FRONTEND_URL is not configured, omit the QR/link rather than generate a broken or unsafe URL.
+  const configuredFrontendUrl = String(process.env.FRONTEND_URL || '').trim();
+  const frontendBaseUrl = configuredFrontendUrl.replace(/\\/+$/, '');
+  const acknowledgementUrl = frontendBaseUrl
+    ? frontendBaseUrl + '/acknowledge/' + acknowledgement.token
+    : null;
+  const acknowledgementQr = acknowledgementUrl
+    ? await QRCode.toDataURL(acknowledgementUrl, {
+        errorCorrectionLevel: 'H',
+        margin: 1,
+        width: 180,
+      })
+    : null;
 
   const separatorQty = Number(separatorRow?.qty || 0);
   if (separatorQty > 0) components.push({ type: 'Layer Pad', qty: separatorQty });
