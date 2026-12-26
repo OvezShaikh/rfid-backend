@@ -234,6 +234,38 @@ async function notifyScanDcCreated({ challanId, challanNo, toId, vehicleNo, driv
 }
 
 
+// Fire-and-forget DC-created SMS for the unified RFID dispatch flow.
+// Reuses the existing acknowledgement URL and opted-in dc_created contacts.
+async function notifyScanDcCreatedSms({ challanId, challanNo, fromId, toId, vehicleNo, driverName }) {
+    try {
+        const [locationRows] = await db.query(
+            'SELECT id, location_name FROM locations WHERE id IN (?, ?)',
+            [fromId, toId]
+        );
+        const locationNames = new Map(locationRows.map((row) => [Number(row.id), row.location_name]));
+        const challanDetails = await challanDocument.getChallanDataById(challanId);
+        const result = await smsService.notifyEvent('dc_created', {
+            challan_id: challanId,
+            from_location_id: fromId,
+            to_location_id: toId,
+            dc_number: challanNo || '',
+            vehicle_no: vehicleNo || '',
+            driver_name: driverName || '',
+            driver_mob: '',
+            from_location: locationNames.get(Number(fromId)) || String(fromId || ''),
+            to_location: locationNames.get(Number(toId)) || String(toId || ''),
+            acknowledgement_url: challanDetails.acknowledgement_url || ''
+        });
+        if (result?.skipped) {
+            console.info('[SMS] scan dc_created skipped:', result.reason);
+        }
+    } catch (err) {
+        // SMS failures must never undo or fail a committed RFID dispatch.
+        console.error('[SMS] scan dc_created notification failed:', err.message);
+    }
+}
+
+
 // Handheld movement SMS is sent only after the RFID transaction commits.
 // The payload is built from scanned RFID component rows; non-RFID layer pads are excluded.
 async function notifyHandheldMovement({ eventKey, components = [], setIds = [], challanId = null, challanNo = null, fromId = null, toId = null, locationId = null }) {
@@ -550,6 +582,16 @@ exports.unifiedScan = async (req, res) => {
             notifyScanDcCreated({
                 challanId,
                 challanNo,
+                toId: destination_location_id,
+                vehicleNo: vehicle_no,
+                driverName: driver_name
+            });
+
+            // Send the matching DC-created SMS using the same acknowledgement link.
+            void notifyScanDcCreatedSms({
+                challanId,
+                challanNo,
+                fromId: source_location_id,
                 toId: destination_location_id,
                 vehicleNo: vehicle_no,
                 driverName: driver_name
