@@ -99,6 +99,7 @@ exports.deleteClient = async (req, res) => {
 const CONTACT_FIELDS = [
   'notify_dc_created_email', 'notify_dc_created_sms',
   'notify_dc_acknowledged_email', 'notify_dc_acknowledged_sms',
+  'notify_component_dispatch_sms', 'notify_component_received_sms', 'notify_component_returned_sms',
   'notify_mis_email', 'notify_mis_sms',
   'notify_operational_email', 'notify_operational_sms'
 ];
@@ -110,6 +111,7 @@ function validateContactChannels(body, email, phone) {
   ].some((field) => body[field] === true || body[field] === 1);
   const wantsSms = [
     'notify_dc_created_sms', 'notify_dc_acknowledged_sms',
+    'notify_component_dispatch_sms', 'notify_component_received_sms', 'notify_component_returned_sms',
     'notify_mis_sms', 'notify_operational_sms'
   ].some((field) => body[field] === true || body[field] === 1);
   if (wantsEmail && !email) return 'An email address is required for email notifications.';
