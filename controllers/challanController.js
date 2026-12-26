@@ -90,6 +90,7 @@ exports.createChallan = async (req, res) => {
     });
 
     // SMS notification is independent of the existing email path and runs only after commit.
+    console.info('[SMS DEBUG] dc_created task started:', { challanId, dc_number: finalChallanNo });
     (async () => {
       try {
         const [locationRows] = await db.query(
@@ -100,12 +101,24 @@ exports.createChallan = async (req, res) => {
         // Use the same existing acknowledgement token/URL that powers the DC QR code.
         // FRONTEND_URL is the only source for the public frontend origin.
         const challanDetails = await challanDocument.getChallanDataById(challanId);
+        console.info('[SMS DEBUG] calling dc_created notifyEvent:', {
+          challanId,
+          from_location_id,
+          to_location_id,
+          acknowledgement_url_available: Boolean(challanDetails.acknowledgement_url)
+        });
         const smsResult = await smsService.notifyEvent('dc_created', {
           challan_id: challanId, from_location_id, to_location_id, dc_number: finalChallanNo, vehicle_no: vehicle_no || '',
           driver_name: driver_name || '', driver_mob: driver_mob || '',
           from_location: locationNames.get(Number(from_location_id)) || String(from_location_id || ''),
           to_location: locationNames.get(Number(to_location_id)) || String(to_location_id || ''),
           acknowledgement_url: challanDetails.acknowledgement_url || ''
+        });
+        console.info('[SMS DEBUG] dc_created notifyEvent returned:', {
+          skipped: Boolean(smsResult?.skipped),
+          reason: smsResult?.reason || null,
+          recipient_count: smsResult?.recipients?.length ?? 0,
+          statuses: (smsResult?.recipients || []).map((recipient) => recipient.status)
         });
         if (smsResult?.skipped) {
           console.info('[SMS] dc_created skipped:', smsResult.reason);
