@@ -11,7 +11,7 @@ const withModemLock = (operation) => {
 };
 
 const EVENT_CATALOG = [
-  { key: 'dc_created', label: 'Delivery challan created', description: 'Sent after a delivery challan is created to subscribed destination contacts.', variables: ['dc_number', 'from_location', 'to_location'], recipient: 'Active customer contacts subscribed at the destination location' },
+  { key: 'dc_created', label: 'Delivery challan created', description: 'Sent after a delivery challan is created to subscribed destination contacts.', variables: ['dc_number', 'from_location', 'to_location', 'acknowledgement_url'], recipient: 'Active customer contacts subscribed at the destination location' },
   { key: 'dc_acknowledged', label: 'Delivery challan acknowledged', description: 'Sent after destination acknowledgement to subscribed dispatch contacts.', variables: ['dc_number', 'from_location', 'to_location', 'acknowledged_by'], recipient: 'Active customer contacts subscribed at the dispatch/origin location' },
   { key: 'component_dispatch', label: 'Components dispatched', description: 'Sent after a successful handheld RFID dispatch transaction.', variables: ['dc_number', 'set_ids', 'component_summary', 'component_count', 'from_location', 'to_location'], recipient: 'Active customer contacts subscribed to component dispatch SMS at the destination location' },
   { key: 'component_received', label: 'Components received', description: 'Sent after a successful handheld RFID receipt transaction.', variables: ['set_ids', 'component_summary', 'component_count', 'from_location', 'to_location'], recipient: 'Active customer contacts subscribed to component received SMS at the receiving location' },
@@ -173,7 +173,13 @@ const notifyEvent = async (eventKey, context = {}) => {
   const results = [];
   for (const recipient of recipients) {
     try {
-      const message = addBrandSignature(renderTemplate(templates[0].body_text, safeContext));
+      const renderedBody = renderTemplate(templates[0].body_text, safeContext);
+      // Reuse the existing per-DC acknowledgement URL. The confirmation API independently
+      // requires an authenticated Admin/Super Admin session (role IDs 1 and 2).
+      const acknowledgementLine = eventKey === 'dc_created' && safeContext.acknowledgement_url
+        ? '\\nAcknowledge DC: ' + String(safeContext.acknowledgement_url).trim()
+        : '';
+      const message = addBrandSignature(renderedBody + acknowledgementLine);
       const result = await sendSms({
         phoneNumber: recipient.phone,
         message,
