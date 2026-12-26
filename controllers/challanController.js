@@ -97,11 +97,15 @@ exports.createChallan = async (req, res) => {
           [from_location_id, to_location_id]
         );
         const locationNames = new Map(locationRows.map((row) => [Number(row.id), row.location_name]));
+        // Use the same existing acknowledgement token/URL that powers the DC QR code.
+        // FRONTEND_URL is the only source for the public frontend origin.
+        const challanDetails = await challanDocument.getChallanDataById(challanId);
         await smsService.notifyEvent('dc_created', {
           challan_id: challanId, from_location_id, to_location_id, dc_number: finalChallanNo, vehicle_no: vehicle_no || '',
           driver_name: driver_name || '', driver_mob: driver_mob || '',
           from_location: locationNames.get(Number(from_location_id)) || String(from_location_id || ''),
-          to_location: locationNames.get(Number(to_location_id)) || String(to_location_id || '')
+          to_location: locationNames.get(Number(to_location_id)) || String(to_location_id || ''),
+          acknowledgement_url: challanDetails.acknowledgement_url || ''
         });
       } catch (err) {
         console.error('[SMS] dc_created notification failed:', err.message);
