@@ -93,7 +93,7 @@ const addBrandSignature = (message) => {
   return /unostar/i.test(body) ? body : body + '\n\n— Unostar Value Chain';
 };
 
-const sendSms = async ({ phoneNumber, message, userId, eventKey = null, referenceType = null, referenceId = null, recipientKey = null }) => {
+const sendSms = async ({ phoneNumber, message, userId, eventKey = null, referenceType = null, referenceId = null }) => {
   const recipient = normalizeIndianMobile(phoneNumber);
   const body = String(message || '').trim();
   if (!body) { const error = new Error('SMS message cannot be empty.'); error.statusCode = 400; throw error; }
@@ -102,8 +102,8 @@ const sendSms = async ({ phoneNumber, message, userId, eventKey = null, referenc
   const settings = await getSettings();
   const initialStatus = settings.mode === 'mock' ? 'simulated' : 'pending';
   const [insert] = await db.query(
-    'INSERT INTO sms_log (phone_number, message_text, event_key, reference_type, reference_id, recipient_key, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    [recipient, body, eventKey, referenceType, referenceId, recipientKey || recipient, initialStatus, userId || null]
+    'INSERT INTO sms_log (phone_number, message_text, event_key, reference_type, reference_id, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [recipient, body, eventKey, referenceType, referenceId, initialStatus, userId || null]
   );
 
   // Mock mode records the notification for local verification only. It never
@@ -213,7 +213,6 @@ const notifyEvent = async (eventKey, context = {}) => {
         eventKey,
         referenceType: context.referenceType || (eventKey === 'dc_created' ? 'delivery_challan' : 'handheld_scan'),
         referenceId: context.referenceId || context.challan_id || null,
-        recipientKey: recipient.phone
       });
       results.push({ ...result, audience: 'customer', contact_id: recipient.contactId });
     } catch (error) {
