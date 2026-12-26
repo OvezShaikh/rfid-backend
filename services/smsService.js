@@ -177,7 +177,7 @@ const notifyEvent = async (eventKey, context = {}) => {
       // Reuse the existing per-DC acknowledgement URL. The confirmation API independently
       // requires an authenticated Admin/Super Admin session (role IDs 1 and 2).
       const acknowledgementLine = eventKey === 'dc_created' && safeContext.acknowledgement_url
-        ? '\\nAcknowledge DC: ' + String(safeContext.acknowledgement_url).trim()
+        ? '\nAcknowledge DC: ' + String(safeContext.acknowledgement_url).trim()
         : '';
       const message = addBrandSignature(renderedBody + acknowledgementLine);
       const result = await sendSms({
