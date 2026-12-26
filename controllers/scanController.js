@@ -90,6 +90,16 @@ exports.dispatchScan = async (req, res) => {
             });
         }
 
+        // Notify opted-in destination contacts after the dispatch has completed.
+        void notifyHandheldMovement({
+            eventKey: 'component_dispatch',
+            components,
+            setIds: [set_id],
+            fromId: originLocationId,
+            toId: destination_location_id,
+            locationId: destination_location_id
+        });
+
         res.json({ 
             success: true, 
             message: `${components.length} components matched. ${isNewSet ? 'Set auto-assembled and dispatched' : 'Dispatch confirmed'}.` 
@@ -117,13 +127,21 @@ exports.receiveScan = async (req, res) => {
         await db.query('UPDATE containers SET status = "received", received_at = NOW() WHERE set_id = ?', [set_id]);
         
         // Log history
-        const [components] = await db.query('SELECT asset_id FROM components WHERE set_id = ?', [set_id]);
+        const [components] = await db.query('SELECT asset_id, set_id, type FROM components WHERE set_id = ?', [set_id]);
         for (const comp of components) {
             await historyController.logHistory('RECEIVED', comp.asset_id, { 
                 set_id,
                 location_id: set.current_location_id // It stays at the customer location
             });
         }
+
+        void notifyHandheldMovement({
+            eventKey: 'component_received',
+            components,
+            setIds: [set_id],
+            toId: set.current_location_id,
+            locationId: set.current_location_id
+        });
 
         res.json({ success: true, message: `Set ${set_id} successfully received by customer.` });
     } catch (err) {
@@ -152,7 +170,7 @@ exports.returnScan = async (req, res) => {
         // Snapshot membership before any unlinking. Once set_id is cleared these
         // rows can no longer be queried by this container ID.
         const [setComponents] = await conn.query(
-            'SELECT asset_id, set_id FROM components WHERE set_id = ?',
+            'SELECT asset_id, set_id, type FROM components WHERE set_id = ?',
             [set_id]
         );
         if (setComponents.length === 0) {
@@ -207,6 +225,14 @@ exports.returnScan = async (req, res) => {
         }
 
         await conn.commit();
+        void notifyHandheldMovement({
+            eventKey: 'component_returned',
+            components: setComponents,
+            setIds: [set_id],
+            fromId: originLocationId,
+            toId: return_location_id,
+            locationId: return_location_id
+        });
         res.json({ success: true, message: `Set ${set_id} successfully returned to hub.` });
     } catch (err) {
         await conn.rollback();
