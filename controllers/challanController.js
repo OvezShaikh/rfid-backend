@@ -26,6 +26,7 @@ async function notifyDcCreated({ challanId, challanNo, toId, vehicleNo, driverNa
 
 // ── 1. CREATE CHALLAN (Manual or Auto) ──
 exports.createChallan = async (req, res) => {
+  console.info('[DC DEBUG] createChallan handler entered:', { method: req.method, path: req.originalUrl });
   const {
     challan_no, from_location_id, to_location_id,
     lr_no, vehicle_no, driver_name, driver_mob, set_ids,
@@ -90,6 +91,7 @@ exports.createChallan = async (req, res) => {
     });
 
     // SMS notification is independent of the existing email path and runs only after commit.
+    console.info('[DC DEBUG] createChallan reached post-commit SMS section:', { challanId, dc_number: finalChallanNo });
     console.info('[SMS DEBUG] dc_created task started:', { challanId, dc_number: finalChallanNo });
     (async () => {
       try {
