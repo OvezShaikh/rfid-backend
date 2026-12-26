@@ -13,9 +13,9 @@ const withModemLock = (operation) => {
 const EVENT_CATALOG = [
   { key: 'dc_created', label: 'Delivery challan created', description: 'Sent after a delivery challan is created to subscribed destination contacts.', variables: ['dc_number', 'set_ids', 'component_summary', 'component_count', 'from_location', 'to_location', 'acknowledgement_url'], recipient: 'Active customer contacts subscribed at the destination location' },
   { key: 'dc_acknowledged', label: 'Delivery challan acknowledged', description: 'Sent after destination acknowledgement to subscribed dispatch contacts.', variables: ['dc_number', 'set_ids', 'component_summary', 'component_count', 'from_location', 'to_location', 'acknowledged_by'], recipient: 'Active customer contacts subscribed at the dispatch/origin location' },
-  { key: 'component_dispatch', label: 'Components dispatched', description: 'Sent after a successful handheld RFID dispatch transaction.', variables: ['dc_number', 'set_ids', 'component_summary', 'component_count', 'from_location', 'to_location'], recipient: 'Active customer contacts subscribed to component dispatch SMS at the destination location' },
-  { key: 'component_received', label: 'Components received', description: 'Sent after a successful handheld RFID receipt transaction.', variables: ['set_ids', 'component_summary', 'component_count', 'from_location', 'to_location'], recipient: 'Active customer contacts subscribed to component received SMS at the receiving location' },
-  { key: 'component_returned', label: 'Components returned', description: 'Sent after a successful handheld RFID return transaction.', variables: ['set_ids', 'component_summary', 'component_count', 'from_location', 'to_location'], recipient: 'Active customer contacts subscribed to component returned SMS at the return location' }
+  { key: 'component_dispatch', label: 'Components dispatched', description: 'Sent after a successful handheld RFID dispatch transaction to opted-in customer contacts at both origin and destination locations.', variables: ['dc_number', 'set_ids', 'component_summary', 'component_count', 'from_location', 'to_location'], recipient: 'Active customer contacts subscribed to component dispatch SMS at both movement locations' }
+  { key: 'component_received', label: 'Components received', description: 'Sent after a successful handheld RFID receipt transaction to opted-in customer contacts at both movement locations.', variables: ['set_ids', 'component_summary', 'component_count', 'from_location', 'to_location'], recipient: 'Active customer contacts subscribed to component received SMS at both movement locations' }
+  { key: 'component_returned', label: 'Components returned', description: 'Sent after a successful handheld RFID return transaction to opted-in customer contacts at both movement locations.', variables: ['set_ids', 'component_summary', 'component_count', 'from_location', 'to_location'], recipient: 'Active customer contacts subscribed to component returned SMS at both movement locations' }
 ];
 
 const normalizeIndianMobile = (input) => {
@@ -140,14 +140,18 @@ const notifyEvent = async (eventKey, context = {}) => {
   }
 
   const preferenceByEvent = {
-    dc_created: { field: 'notify_dc_created_sms', locationId: context.to_location_id || context.location_id },
-    dc_acknowledged: { field: 'notify_dc_acknowledged_sms', locationId: context.from_location_id || context.location_id },
-    component_dispatch: { field: 'notify_component_dispatch_sms', locationId: context.location_id || context.to_location_id },
-    component_received: { field: 'notify_component_received_sms', locationId: context.location_id || context.to_location_id },
-    component_returned: { field: 'notify_component_returned_sms', locationId: context.location_id || context.to_location_id }
+    dc_created: { field: 'notify_dc_created_sms', locationIds: [context.to_location_id || context.location_id] },
+    dc_acknowledged: { field: 'notify_dc_acknowledged_sms', locationIds: [context.from_location_id || context.location_id] },
+    component_dispatch: { field: 'notify_component_dispatch_sms', locationIds: context.location_ids || [context.from_location_id, context.to_location_id, context.location_id] },
+    component_received: { field: 'notify_component_received_sms', locationIds: context.location_ids || [context.from_location_id, context.to_location_id, context.location_id] },
+    component_returned: { field: 'notify_component_returned_sms', locationIds: context.location_ids || [context.from_location_id, context.to_location_id, context.location_id] }
   };
   const preference = preferenceByEvent[eventKey];
-  if (!preference?.locationId) {
+  const recipientLocationIds = [...new Set((preference?.locationIds || [])
+    .filter((id) => id !== null && id !== undefined && String(id).trim() !== '')
+    .map((id) => Number(id))
+    .filter((id) => Number.isInteger(id) && id > 0))];
+  if (!recipientLocationIds.length) {
     console.info(`[SMS] ${eventKey} skipped: no recipient location supplied`);
     return { skipped: true, reason: 'no recipient location supplied' };
   }
@@ -158,10 +162,10 @@ const notifyEvent = async (eventKey, context = {}) => {
       `SELECT cc.id, cc.phone
        FROM client_contacts cc
        INNER JOIN clients c ON c.id = cc.client_id
-       WHERE c.location_id = ? AND LOWER(COALESCE(c.status, 'active')) = 'active'
+       WHERE c.location_id IN (?) AND LOWER(COALESCE(c.status, 'active')) = 'active'
          AND cc.is_active = 1 AND cc.${preference.field} = 1
          AND cc.phone IS NOT NULL AND TRIM(cc.phone) <> ''`,
-      [preference.locationId]
+      [recipientLocationIds]
     );
   } catch (contactError) {
     console.warn(`[SMS] ${eventKey} opted-in customer contact lookup failed:`, contactError.message);
@@ -181,7 +185,7 @@ const notifyEvent = async (eventKey, context = {}) => {
     }
   }
   if (!recipients.length) {
-    console.info(`[SMS] ${eventKey} skipped: no active opted-in customer contacts at location ${preference.locationId}`);
+    console.info(`[SMS] ${eventKey} skipped: no active opted-in customer contacts at location(s) ${recipientLocationIds.join(', ')}`);
     return { skipped: true, reason: 'no opted-in customer mobile number' };
   }
 
