@@ -204,7 +204,7 @@ const notifyEvent = async (eventKey, context = {}) => {
       // Templates may already contain {{acknowledgement_url}}. Append the
       // existing URL only when it was not rendered into the message.
       const acknowledgementLine = acknowledgementUrl && !renderedBody.includes(acknowledgementUrl)
-        ? '\\nAcknowledge DC: ' + acknowledgementUrl
+        ? '\nAcknowledge DC: ' + acknowledgementUrl
         : '';
       const message = addBrandSignature(renderedBody + acknowledgementLine);
       const result = await sendSms({
