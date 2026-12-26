@@ -95,26 +95,29 @@ exports.createChallan = async (req, res) => {
     console.info('[SMS DEBUG] dc_created task started:', { challanId, dc_number: finalChallanNo });
     (async () => {
       try {
-        const [locationRows] = await db.query(
-          'SELECT id, location_name FROM locations WHERE id IN (?, ?)',
-          [from_location_id, to_location_id]
-        );
-        const locationNames = new Map(locationRows.map((row) => [Number(row.id), row.location_name]));
-        // Use the same existing acknowledgement token/URL that powers the DC QR code.
-        // FRONTEND_URL is the only source for the public frontend origin.
+        // Reuse the authoritative challan snapshot used by the PDF so every
+        // DC-created SMS placeholder is populated from the saved challan.
         const challanDetails = await challanDocument.getChallanDataById(challanId);
-        console.info('[SMS DEBUG] calling dc_created notifyEvent:', {
-          challanId,
+        const challanComponents = challanDetails.components || [];
+        const smsResult = await smsService.notifyEvent('dc_created', {
+          challan_id: challanId,
           from_location_id,
           to_location_id,
-          acknowledgement_url_available: Boolean(challanDetails.acknowledgement_url)
-        });
-        const smsResult = await smsService.notifyEvent('dc_created', {
-          challan_id: challanId, from_location_id, to_location_id, dc_number: finalChallanNo, vehicle_no: vehicle_no || '',
-          driver_name: driver_name || '', driver_mob: driver_mob || '',
-          from_location: locationNames.get(Number(from_location_id)) || String(from_location_id || ''),
-          to_location: locationNames.get(Number(to_location_id)) || String(to_location_id || ''),
-          acknowledgement_url: challanDetails.acknowledgement_url || ''
+          dc_number: challanDetails.challan_no || finalChallanNo,
+          vehicle_no: vehicle_no || '',
+          driver_name: driver_name || '',
+          driver_mob: driver_mob || '',
+          from_location: challanDetails.from_name || String(from_location_id || ''),
+          to_location: challanDetails.destination_location_name || String(to_location_id || ''),
+          acknowledgement_url: challanDetails.acknowledgement_url || '',
+          set_ids: (challanDetails.sets || []).map((set) => set.set_id).filter(Boolean).join(', ') || 'None',
+          component_summary: challanComponents
+            .filter((component) => Number(component.qty || 0) > 0)
+            .map((component) => `${component.type}: ${Number(component.qty)}`)
+            .join(', ') || 'No component details',
+          component_count: challanComponents.reduce((total, component) => total + Number(component.qty || 0), 0),
+          referenceType: 'delivery_challan',
+          referenceId: challanId
         });
         console.info('[SMS DEBUG] dc_created notifyEvent returned:', {
           skipped: Boolean(smsResult?.skipped),
