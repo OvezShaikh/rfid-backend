@@ -100,10 +100,23 @@ const sendSms = async ({ phoneNumber, message, userId, eventKey = null, referenc
   if (body.length > 1600) { const error = new Error('SMS message is too long (maximum 1600 characters).'); error.statusCode = 400; throw error; }
 
   const settings = await getSettings();
+  const initialStatus = settings.mode === 'mock' ? 'simulated' : 'pending';
   const [insert] = await db.query(
     'INSERT INTO sms_log (phone_number, message_text, event_key, reference_type, reference_id, recipient_key, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    [recipient, body, eventKey, referenceType, referenceId, recipientKey || recipient, 'pending', userId || null]
+    [recipient, body, eventKey, referenceType, referenceId, recipientKey || recipient, initialStatus, userId || null]
   );
+
+  // Mock mode records the notification for local verification only. It never
+  // invokes PowerShell, a COM port, or a GSM modem.
+  if (settings.mode === 'mock') {
+    return {
+      id: insert.insertId,
+      phone_number: recipient,
+      status: 'simulated',
+      message: 'Recorded in mock mode; no SMS was transmitted.'
+    };
+  }
+
   try {
     const result = await runModemCommand('send', settings, recipient, body);
     await db.query('UPDATE sms_log SET status = ?, provider_message_id = ?, sent_at = NOW(), error_message = NULL WHERE id = ?', ['sent', result.messageReference || null, insert.insertId]);
@@ -121,7 +134,10 @@ const notifyEvent = async (eventKey, context = {}) => {
     'SELECT id, body_text FROM sms_templates WHERE event_key = ? AND is_active = 1 LIMIT 1',
     [eventKey]
   );
-  if (!templates.length) return { skipped: true, reason: 'no active SMS template' };
+  if (!templates.length) {
+    console.info(`[SMS] ${eventKey} skipped: no active SMS template`);
+    return { skipped: true, reason: 'no active SMS template' };
+  }
 
   const preferenceByEvent = {
     dc_created: { field: 'notify_dc_created_sms', locationId: context.to_location_id || context.location_id },
@@ -131,7 +147,10 @@ const notifyEvent = async (eventKey, context = {}) => {
     component_returned: { field: 'notify_component_returned_sms', locationId: context.location_id || context.to_location_id }
   };
   const preference = preferenceByEvent[eventKey];
-  if (!preference?.locationId) return { skipped: true, reason: 'no recipient location supplied' };
+  if (!preference?.locationId) {
+    console.info(`[SMS] ${eventKey} skipped: no recipient location supplied`);
+    return { skipped: true, reason: 'no recipient location supplied' };
+  }
 
   let customerRows = [];
   try {
@@ -145,7 +164,7 @@ const notifyEvent = async (eventKey, context = {}) => {
       [preference.locationId]
     );
   } catch (contactError) {
-    console.warn('[SMS] opted-in customer contact lookup failed:', contactError.message);
+    console.warn(`[SMS] ${eventKey} opted-in customer contact lookup failed:`, contactError.message);
     return { skipped: true, reason: 'customer contact lookup unavailable' };
   }
 
@@ -161,7 +180,10 @@ const notifyEvent = async (eventKey, context = {}) => {
       console.warn('[SMS] invalid opted-in contact skipped:', error.message);
     }
   }
-  if (!recipients.length) return { skipped: true, reason: 'no opted-in customer mobile number' };
+  if (!recipients.length) {
+    console.info(`[SMS] ${eventKey} skipped: no active opted-in customer contacts at location ${preference.locationId}`);
+    return { skipped: true, reason: 'no opted-in customer mobile number' };
+  }
 
   // Vehicle and driver fields are deliberately excluded from all automated SMS.
   const safeContext = { ...context };
@@ -176,16 +198,21 @@ const notifyEvent = async (eventKey, context = {}) => {
       const renderedBody = renderTemplate(templates[0].body_text, safeContext);
       // Reuse the existing per-DC acknowledgement URL. The confirmation API independently
       // requires an authenticated Admin/Super Admin session (role IDs 1 and 2).
-      const acknowledgementLine = eventKey === 'dc_created' && safeContext.acknowledgement_url
-        ? '\nAcknowledge DC: ' + String(safeContext.acknowledgement_url).trim()
+      const acknowledgementUrl = eventKey === 'dc_created'
+        ? String(safeContext.acknowledgement_url || '').trim()
+        : '';
+      // Templates may already contain {{acknowledgement_url}}. Append the
+      // existing URL only when it was not rendered into the message.
+      const acknowledgementLine = acknowledgementUrl && !renderedBody.includes(acknowledgementUrl)
+        ? '\\nAcknowledge DC: ' + acknowledgementUrl
         : '';
       const message = addBrandSignature(renderedBody + acknowledgementLine);
       const result = await sendSms({
         phoneNumber: recipient.phone,
         message,
         eventKey,
-        referenceType: context.referenceType || 'handheld_scan',
-        referenceId: context.referenceId || null,
+        referenceType: context.referenceType || (eventKey === 'dc_created' ? 'delivery_challan' : 'handheld_scan'),
+        referenceId: context.referenceId || context.challan_id || null,
         recipientKey: recipient.phone
       });
       results.push({ ...result, audience: 'customer', contact_id: recipient.contactId });
@@ -198,6 +225,12 @@ const notifyEvent = async (eventKey, context = {}) => {
       }
     }
   }
+  const counts = results.reduce((acc, item) => {
+    const status = item.status || 'unknown';
+    acc[status] = (acc[status] || 0) + 1;
+    return acc;
+  }, {});
+  console.info(`[SMS] ${eventKey} → ${results.length} recipient(s): ${Object.entries(counts).map(([status, count]) => `${count} ${status}`).join(', ')}`);
   return { event_key: eventKey, template_id: templates[0].id, recipients: results };
 };
 
