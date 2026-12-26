@@ -11,8 +11,11 @@ const withModemLock = (operation) => {
 };
 
 const EVENT_CATALOG = [
-  { key: 'dc_created', label: 'Delivery challan created', description: 'Sent after a delivery challan is created to the driver and subscribed destination contacts.', variables: ['dc_number', 'vehicle_no', 'driver_name', 'driver_mob', 'from_location', 'to_location'], recipient: 'Driver mobile plus active customer contacts subscribed at the destination location' },
-  { key: 'dc_acknowledged', label: 'Delivery challan acknowledged', description: 'Sent after destination acknowledgement to the driver and subscribed dispatch contacts.', variables: ['dc_number', 'vehicle_no', 'driver_name', 'driver_mob', 'from_location', 'to_location', 'acknowledged_by'], recipient: 'Driver mobile plus active customer contacts subscribed at the dispatch/origin location' }
+  { key: 'dc_created', label: 'Delivery challan created', description: 'Sent after a delivery challan is created to subscribed destination contacts.', variables: ['dc_number', 'from_location', 'to_location'], recipient: 'Active customer contacts subscribed at the destination location' },
+  { key: 'dc_acknowledged', label: 'Delivery challan acknowledged', description: 'Sent after destination acknowledgement to subscribed dispatch contacts.', variables: ['dc_number', 'from_location', 'to_location', 'acknowledged_by'], recipient: 'Active customer contacts subscribed at the dispatch/origin location' },
+  { key: 'component_dispatch', label: 'Components dispatched', description: 'Sent after a successful handheld RFID dispatch transaction.', variables: ['dc_number', 'set_ids', 'component_summary', 'component_count', 'from_location', 'to_location'], recipient: 'Active customer contacts subscribed to component dispatch SMS at the destination location' },
+  { key: 'component_received', label: 'Components received', description: 'Sent after a successful handheld RFID receipt transaction.', variables: ['set_ids', 'component_summary', 'component_count', 'from_location', 'to_location'], recipient: 'Active customer contacts subscribed to component received SMS at the receiving location' },
+  { key: 'component_returned', label: 'Components returned', description: 'Sent after a successful handheld RFID return transaction.', variables: ['set_ids', 'component_summary', 'component_count', 'from_location', 'to_location'], recipient: 'Active customer contacts subscribed to component returned SMS at the return location' }
 ];
 
 const normalizeIndianMobile = (input) => {
@@ -112,66 +115,79 @@ const sendSms = async ({ phoneNumber, message, userId, eventKey = null, referenc
 };
 
 const notifyEvent = async (eventKey, context = {}) => {
-  if (!EVENT_CATALOG.some((event) => event.key === eventKey)) return { skipped: true, reason: 'unsupported SMS event' };
-  const [templates] = await db.query('SELECT id, body_text FROM sms_templates WHERE event_key = ? AND is_active = 1 LIMIT 1', [eventKey]);
+  const event = EVENT_CATALOG.find((item) => item.key === eventKey);
+  if (!event) return { skipped: true, reason: 'unsupported SMS event' };
+  const [templates] = await db.query(
+    'SELECT id, body_text FROM sms_templates WHERE event_key = ? AND is_active = 1 LIMIT 1',
+    [eventKey]
+  );
   if (!templates.length) return { skipped: true, reason: 'no active SMS template' };
 
-  const locationId = eventKey === 'dc_created'
-    ? (context.to_location_id || context.location_id)
-    : (context.from_location_id || context.location_id);
-  const preferenceField = eventKey === 'dc_created' ? 'notify_dc_created_sms' : 'notify_dc_acknowledged_sms';
+  const preferenceByEvent = {
+    dc_created: { field: 'notify_dc_created_sms', locationId: context.to_location_id || context.location_id },
+    dc_acknowledged: { field: 'notify_dc_acknowledged_sms', locationId: context.from_location_id || context.location_id },
+    component_dispatch: { field: 'notify_component_dispatch_sms', locationId: context.location_id || context.to_location_id },
+    component_received: { field: 'notify_component_received_sms', locationId: context.location_id || context.to_location_id },
+    component_returned: { field: 'notify_component_returned_sms', locationId: context.location_id || context.to_location_id }
+  };
+  const preference = preferenceByEvent[eventKey];
+  if (!preference?.locationId) return { skipped: true, reason: 'no recipient location supplied' };
+
   let customerRows = [];
-  if (locationId) {
-    try {
-      [customerRows] = await db.query(
-        `SELECT cc.id, cc.phone
-         FROM client_contacts cc
-         INNER JOIN clients c ON c.id = cc.client_id
-         WHERE c.location_id = ? AND c.status = 'active'
-           AND cc.is_active = 1 AND cc.${preferenceField} = 1
-           AND cc.phone IS NOT NULL AND TRIM(cc.phone) <> ''`,
-        [locationId]
-      );
-    } catch (contactError) {
-      // A missing/unavailable contact directory must not suppress the existing driver SMS.
-      console.warn('[SMS] customer contact lookup skipped; preserving driver notification:', contactError.message);
-    }
+  try {
+    [customerRows] = await db.query(
+      `SELECT cc.id, cc.phone
+       FROM client_contacts cc
+       INNER JOIN clients c ON c.id = cc.client_id
+       WHERE c.location_id = ? AND LOWER(COALESCE(c.status, 'active')) = 'active'
+         AND cc.is_active = 1 AND cc.${preference.field} = 1
+         AND cc.phone IS NOT NULL AND TRIM(cc.phone) <> ''`,
+      [preference.locationId]
+    );
+  } catch (contactError) {
+    console.warn('[SMS] opted-in customer contact lookup failed:', contactError.message);
+    return { skipped: true, reason: 'customer contact lookup unavailable' };
   }
 
-  const recipients = [];
-  if (context.driver_mob) recipients.push({ phone: context.driver_mob, audience: 'driver' });
-  for (const row of customerRows) recipients.push({ phone: row.phone, audience: 'customer', contactId: row.id });
   const seen = new Set();
-  const uniqueRecipients = recipients.filter((item) => {
+  const recipients = [];
+  for (const row of customerRows) {
     try {
-      const normalized = normalizeIndianMobile(item.phone);
-      if (seen.has(normalized)) return false;
+      const normalized = normalizeIndianMobile(row.phone);
+      if (seen.has(normalized)) continue;
       seen.add(normalized);
-      item.phone = normalized;
-      return true;
+      recipients.push({ phone: normalized, contactId: row.id });
     } catch (error) {
       console.warn('[SMS] invalid opted-in contact skipped:', error.message);
-      return false;
     }
-  });
-  if (!uniqueRecipients.length) return { skipped: true, reason: 'no driver or opted-in customer mobile number' };
+  }
+  if (!recipients.length) return { skipped: true, reason: 'no opted-in customer mobile number' };
+
+  // Vehicle and driver fields are deliberately excluded from all automated SMS.
+  const safeContext = { ...context };
+  delete safeContext.vehicle_no;
+  delete safeContext.vehicle_type;
+  delete safeContext.driver_name;
+  delete safeContext.driver_mob;
 
   const results = [];
-  for (const recipient of uniqueRecipients) {
+  for (const recipient of recipients) {
     try {
-      const messageContext = recipient.audience === 'customer' ? { ...context, driver_mob: '' } : context;
-      const message = addBrandSignature(renderTemplate(templates[0].body_text, messageContext));
+      const message = addBrandSignature(renderTemplate(templates[0].body_text, safeContext));
       const result = await sendSms({
-        phoneNumber: recipient.phone, message, eventKey,
-        referenceType: 'delivery_challan', referenceId: context.challan_id || null,
+        phoneNumber: recipient.phone,
+        message,
+        eventKey,
+        referenceType: context.referenceType || 'handheld_scan',
+        referenceId: context.referenceId || null,
         recipientKey: recipient.phone
       });
-      results.push({ ...result, audience: recipient.audience, contact_id: recipient.contactId || null });
+      results.push({ ...result, audience: 'customer', contact_id: recipient.contactId });
     } catch (error) {
       if (error.code === 'ER_DUP_ENTRY') {
-        results.push({ phone_number: recipient.phone, status: 'duplicate_skipped', audience: recipient.audience });
+        results.push({ phone_number: recipient.phone, status: 'duplicate_skipped', contact_id: recipient.contactId });
       } else {
-        results.push({ phone_number: recipient.phone, status: 'failed', error: error.message, audience: recipient.audience });
+        results.push({ phone_number: recipient.phone, status: 'failed', error: error.message, contact_id: recipient.contactId });
         console.error('[SMS] recipient send failed:', error.message);
       }
     }
