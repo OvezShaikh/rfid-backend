@@ -63,7 +63,7 @@ async function getChallanDataById(challanId) {
   // Never fall back to a hard-coded localhost or unrelated hosting URL.
   // If FRONTEND_URL is not configured, omit the QR/link rather than generate a broken or unsafe URL.
   const configuredFrontendUrl = String(process.env.FRONTEND_URL || '').trim();
-  const frontendBaseUrl = configuredFrontendUrl.replace(/\\/+$/, '');
+  const frontendBaseUrl = configuredFrontendUrl.replace(/\/+$/, '');
   const acknowledgementUrl = frontendBaseUrl
     ? frontendBaseUrl + '/acknowledge/' + acknowledgement.token
     : null;
