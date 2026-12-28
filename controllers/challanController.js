@@ -2,6 +2,7 @@ const db = require('../config/db');
 const historyController = require('./historyController');
 const challanDocument = require('../services/challanDocument');
 const { createAcknowledgement } = require('../services/challanAcknowledgement');
+const smsService = require('../services/smsService');
 
 // ─────────────────────────────────────────────────────────────────────
 // Helper: fire-and-forget email for DC creation.
@@ -25,6 +26,7 @@ async function notifyDcCreated({ challanId, challanNo, toId, vehicleNo, driverNa
 
 // ── 1. CREATE CHALLAN (Manual or Auto) ──
 exports.createChallan = async (req, res) => {
+  console.info('[DC DEBUG] createChallan handler entered:', { method: req.method, path: req.originalUrl });
   const {
     challan_no, from_location_id, to_location_id,
     lr_no, vehicle_no, driver_name, driver_mob, set_ids,
@@ -87,6 +89,49 @@ exports.createChallan = async (req, res) => {
       vehicleNo:   vehicle_no,
       driverName:  driver_name,
     });
+
+    // SMS notification is independent of the existing email path and runs only after commit.
+    console.info('[DC DEBUG] createChallan reached post-commit SMS section:', { challanId, dc_number: finalChallanNo });
+    console.info('[SMS DEBUG] dc_created task started:', { challanId, dc_number: finalChallanNo });
+    (async () => {
+      try {
+        // Reuse the authoritative challan snapshot used by the PDF so every
+        // DC-created SMS placeholder is populated from the saved challan.
+        const challanDetails = await challanDocument.getChallanDataById(challanId);
+        const challanComponents = challanDetails.components || [];
+        const smsResult = await smsService.notifyEvent('dc_created', {
+          challan_id: challanId,
+          from_location_id,
+          to_location_id,
+          dc_number: challanDetails.challan_no || finalChallanNo,
+          vehicle_no: vehicle_no || '',
+          driver_name: driver_name || '',
+          driver_mob: driver_mob || '',
+          from_location: challanDetails.from_name || String(from_location_id || ''),
+          to_location: challanDetails.destination_location_name || String(to_location_id || ''),
+          acknowledgement_url: challanDetails.acknowledgement_url || '',
+          set_ids: (challanDetails.sets || []).map((set) => set.set_id).filter(Boolean).join(', ') || 'None',
+          component_summary: challanComponents
+            .filter((component) => Number(component.qty || 0) > 0)
+            .map((component) => `${component.type}: ${Number(component.qty)}`)
+            .join(', ') || 'No component details',
+          component_count: challanComponents.reduce((total, component) => total + Number(component.qty || 0), 0),
+          referenceType: 'delivery_challan',
+          referenceId: challanId
+        });
+        console.info('[SMS DEBUG] dc_created notifyEvent returned:', {
+          skipped: Boolean(smsResult?.skipped),
+          reason: smsResult?.reason || null,
+          recipient_count: smsResult?.recipients?.length ?? 0,
+          statuses: (smsResult?.recipients || []).map((recipient) => recipient.status)
+        });
+        if (smsResult?.skipped) {
+          console.info('[SMS] dc_created skipped:', smsResult.reason);
+        }
+      } catch (err) {
+        console.error('[SMS] dc_created notification failed:', err.message);
+      }
+    })();
   } catch (err) {
     await conn.rollback();
     if (!res.headersSent) {

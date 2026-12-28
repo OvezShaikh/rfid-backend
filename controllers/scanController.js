@@ -1,6 +1,7 @@
 const db = require('../config/db');
 const historyController = require('./historyController');
 const challanDocument = require('../services/challanDocument');
+const smsService = require('../services/smsService');
 
 const STRICT_CORE = false; // true = refuse to form a set if Pallet, Sleeve or Lid is missing
 
@@ -89,6 +90,16 @@ exports.dispatchScan = async (req, res) => {
             });
         }
 
+        // Notify opted-in destination contacts after the dispatch has completed.
+        void notifyHandheldMovement({
+            eventKey: 'component_dispatch',
+            components,
+            setIds: [set_id],
+            fromId: originLocationId,
+            toId: destination_location_id,
+            locationId: destination_location_id
+        });
+
         res.json({ 
             success: true, 
             message: `${components.length} components matched. ${isNewSet ? 'Set auto-assembled and dispatched' : 'Dispatch confirmed'}.` 
@@ -116,13 +127,21 @@ exports.receiveScan = async (req, res) => {
         await db.query('UPDATE containers SET status = "received", received_at = NOW() WHERE set_id = ?', [set_id]);
         
         // Log history
-        const [components] = await db.query('SELECT asset_id FROM components WHERE set_id = ?', [set_id]);
+        const [components] = await db.query('SELECT asset_id, set_id, type FROM components WHERE set_id = ?', [set_id]);
         for (const comp of components) {
             await historyController.logHistory('RECEIVED', comp.asset_id, { 
                 set_id,
                 location_id: set.current_location_id // It stays at the customer location
             });
         }
+
+        void notifyHandheldMovement({
+            eventKey: 'component_received',
+            components,
+            setIds: [set_id],
+            toId: set.current_location_id,
+            locationId: set.current_location_id
+        });
 
         res.json({ success: true, message: `Set ${set_id} successfully received by customer.` });
     } catch (err) {
@@ -151,7 +170,7 @@ exports.returnScan = async (req, res) => {
         // Snapshot membership before any unlinking. Once set_id is cleared these
         // rows can no longer be queried by this container ID.
         const [setComponents] = await conn.query(
-            'SELECT asset_id, set_id FROM components WHERE set_id = ?',
+            'SELECT asset_id, set_id, type FROM components WHERE set_id = ?',
             [set_id]
         );
         if (setComponents.length === 0) {
@@ -206,6 +225,14 @@ exports.returnScan = async (req, res) => {
         }
 
         await conn.commit();
+        void notifyHandheldMovement({
+            eventKey: 'component_returned',
+            components: setComponents,
+            setIds: [set_id],
+            fromId: originLocationId,
+            toId: return_location_id,
+            locationId: return_location_id
+        });
         res.json({ success: true, message: `Set ${set_id} successfully returned to hub.` });
     } catch (err) {
         await conn.rollback();
@@ -229,6 +256,88 @@ async function notifyScanDcCreated({ challanId, challanNo, toId, vehicleNo, driv
     } catch (err) {
         // A mail/PDF failure must never roll back a committed dispatch.
         console.error('[email] scan dc_created failed:', err.message);
+    }
+}
+
+
+// Fire-and-forget DC-created SMS for the unified RFID dispatch flow.
+// Reuses the existing acknowledgement URL and opted-in dc_created contacts.
+async function notifyScanDcCreatedSms({ challanId, challanNo, fromId, toId, vehicleNo, driverName }) {
+    try {
+        const [locationRows] = await db.query(
+            'SELECT id, location_name FROM locations WHERE id IN (?, ?)',
+            [fromId, toId]
+        );
+        const locationNames = new Map(locationRows.map((row) => [Number(row.id), row.location_name]));
+        const challanDetails = await challanDocument.getChallanDataById(challanId);
+        const result = await smsService.notifyEvent('dc_created', {
+            challan_id: challanId,
+            from_location_id: fromId,
+            to_location_id: toId,
+            dc_number: challanNo || '',
+            vehicle_no: vehicleNo || '',
+            driver_name: driverName || '',
+            driver_mob: '',
+            from_location: locationNames.get(Number(fromId)) || String(fromId || ''),
+            to_location: locationNames.get(Number(toId)) || String(toId || ''),
+            acknowledgement_url: challanDetails.acknowledgement_url || '',
+            // Use the same challan snapshot as the PDF/email so SMS details match the DC.
+            set_ids: (challanDetails.sets || []).map((set) => set.set_id).filter(Boolean).join(', ') || 'None',
+            component_summary: (challanDetails.components || [])
+                .filter((component) => Number(component.qty || 0) > 0)
+                .map((component) => `${component.type}: ${Number(component.qty)}`)
+                .join(', ') || 'No component details',
+            component_count: (challanDetails.components || [])
+                .reduce((total, component) => total + Number(component.qty || 0), 0)
+        });
+        if (result?.skipped) {
+            console.info('[SMS] scan dc_created skipped:', result.reason);
+        }
+    } catch (err) {
+        // SMS failures must never undo or fail a committed RFID dispatch.
+        console.error('[SMS] scan dc_created notification failed:', err.message);
+    }
+}
+
+
+// Handheld movement SMS is sent only after the RFID transaction commits.
+// The payload is built from scanned RFID component rows; non-RFID layer pads are excluded.
+async function notifyHandheldMovement({ eventKey, components = [], setIds = [], challanId = null, challanNo = null, fromId = null, toId = null, locationId = null }) {
+    try {
+        const locationIds = [...new Set([fromId, toId].filter((id) => id !== null && id !== undefined))];
+        let locationNames = new Map();
+        if (locationIds.length) {
+            const [rows] = await db.query('SELECT id, location_name FROM locations WHERE id IN (?)', [locationIds]);
+            locationNames = new Map(rows.map((row) => [String(row.id), row.location_name]));
+        }
+        const counts = components.reduce((acc, component) => {
+            const type = String(component.type || 'Component').trim();
+            acc[type] = (acc[type] || 0) + 1;
+            return acc;
+        }, {});
+        const componentSummary = Object.entries(counts).map(([type, count]) => `${type}: ${count}`).join(', ') || 'No RFID component details';
+        const effectiveSetIds = [...new Set([
+            ...setIds,
+            ...components.map((component) => component.set_id).filter(Boolean)
+        ])];
+        await smsService.notifyEvent(eventKey, {
+            challan_id: challanId,
+            dc_number: challanNo || '',
+            set_ids: effectiveSetIds.length ? effectiveSetIds.join(', ') : 'Loose components',
+            component_summary: componentSummary,
+            component_count: components.length,
+            from_location: locationNames.get(String(fromId)) || '',
+            to_location: locationNames.get(String(toId)) || '',
+            location_id: locationId || toId || null,
+            location_ids: locationIds,
+            from_location_id: fromId || null,
+            to_location_id: toId || null,
+            referenceType: 'handheld_scan',
+            referenceId: challanId || null
+        });
+    } catch (err) {
+        // SMS failures must never undo or fail a completed RFID movement.
+        console.error('[SMS] handheld movement notification failed:', err.message);
     }
 }
 
@@ -493,11 +602,33 @@ exports.unifiedScan = async (req, res) => {
             setsDispatched = allDispatchedSetIds;
             await conn.commit();
 
+            // Notify opted-in destination contacts after the successful handheld dispatch.
+            void notifyHandheldMovement({
+                eventKey: 'component_dispatch',
+                components,
+                setIds: allDispatchedSetIds,
+                challanId,
+                challanNo,
+                fromId: source_location_id,
+                toId: destination_location_id,
+                locationId: destination_location_id
+            });
+
             // Send the DC-created email only after the dispatch transaction commits.
             // Email failures are isolated and must never roll back or fail a successful scan.
             notifyScanDcCreated({
                 challanId,
                 challanNo,
+                toId: destination_location_id,
+                vehicleNo: vehicle_no,
+                driverName: driver_name
+            });
+
+            // Send the matching DC-created SMS using the same acknowledgement link.
+            void notifyScanDcCreatedSms({
+                challanId,
+                challanNo,
+                fromId: source_location_id,
                 toId: destination_location_id,
                 vehicleNo: vehicle_no,
                 driverName: driver_name
@@ -769,6 +900,18 @@ exports.unifiedScan = async (req, res) => {
         }
 
         await conn.commit();
+
+        if (action === 'receive' || action === 'return') {
+            void notifyHandheldMovement({
+                eventKey: action === 'receive' ? 'component_received' : 'component_returned',
+                components,
+                setIds,
+                fromId: source_location_id,
+                toId: destination_location_id,
+                locationId: destination_location_id
+            });
+        }
+
         res.status(200).json({ 
             success: true, 
             message: 'Scan processed successfully.',
@@ -811,7 +954,7 @@ exports.bulkReceive = async (req, res) => {
         await conn.query('UPDATE containers SET status = "received", received_at = NOW() WHERE set_id IN (?)', [setIds]);
         
         // Log history for every component
-        const [setComps] = await conn.query('SELECT asset_id FROM components WHERE set_id IN (?)', [setIds]);
+        const [setComps] = await conn.query('SELECT asset_id, set_id, type FROM components WHERE set_id IN (?)', [setIds]);
         for (const comp of setComps) {
             await historyController.logHistory('RECEIVED', comp.asset_id, { 
                 set_id: comp.set_id,
@@ -821,6 +964,13 @@ exports.bulkReceive = async (req, res) => {
         }
 
         await conn.commit();
+        void notifyHandheldMovement({
+            eventKey: 'component_received',
+            components: setComps,
+            setIds,
+            toId: locationId,
+            locationId
+        });
         res.json({ success: true, message: `${setIds.length} Sets successfully received.`, sets_count: setIds.length });
     } catch (err) {
         await conn.rollback();
@@ -856,7 +1006,7 @@ exports.bulkReturn = async (req, res) => {
 
         // Snapshot every component and each set's origin before unlinking.
         const [setComponents] = await conn.query(
-            'SELECT asset_id, set_id FROM components WHERE set_id IN (?)',
+            'SELECT asset_id, set_id, type FROM components WHERE set_id IN (?)',
             [setIds]
         );
         if (setComponents.length === 0) {
@@ -911,6 +1061,13 @@ exports.bulkReturn = async (req, res) => {
         }
 
         await conn.commit();
+        void notifyHandheldMovement({
+            eventKey: 'component_returned',
+            components: setComponents,
+            setIds,
+            toId: return_location_id,
+            locationId: return_location_id
+        });
         res.json({ success: true, message: `${setIds.length} Sets successfully returned to hub and disassembled.`, sets_count: setIds.length });
     } catch (err) {
         await conn.rollback();

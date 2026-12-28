@@ -490,10 +490,35 @@ async function buildCustomerReport(location, period, range, configs) {
 
 async function runMisReport(period, referenceDate = new Date()) {
   const range = rangeFor(period, referenceDate);
-  const [locations] = await db.query(
-    'SELECT DISTINCT l.id, l.location_name FROM locations l JOIN email_groups g ON g.location_id = l.id AND g.is_active = 1 ORDER BY l.location_name',
-    []
-  );
+  let locations;
+  try {
+    // Keep existing group locations and include any additional locations with
+    // explicitly subscribed customer MIS contacts.
+    [locations] = await db.query(
+      `SELECT DISTINCT l.id, l.location_name
+       FROM locations l
+       WHERE EXISTS (
+         SELECT 1 FROM email_groups g
+         WHERE g.location_id = l.id AND g.is_active = 1
+       ) OR EXISTS (
+         SELECT 1
+         FROM clients c
+         INNER JOIN client_contacts cc ON cc.client_id = c.id
+         WHERE c.location_id = l.id AND c.status = 'active'
+           AND cc.is_active = 1 AND cc.notify_mis_email = 1
+           AND cc.email IS NOT NULL AND TRIM(cc.email) <> ''
+       )
+       ORDER BY l.location_name`,
+      []
+    );
+  } catch (contactRoutingError) {
+    // Before the additive contacts migration, retain the original location selection.
+    if (contactRoutingError.code !== 'ER_NO_SUCH_TABLE') throw contactRoutingError;
+    [locations] = await db.query(
+      'SELECT DISTINCT l.id, l.location_name FROM locations l JOIN email_groups g ON g.location_id = l.id AND g.is_active = 1 ORDER BY l.location_name',
+      []
+    );
+  }
   const [vehicleConfigRows] = await db.query('SELECT vehicle_type, required_inserts FROM vehicle_configs', []);
   const configs = new Map(vehicleConfigRows.map(row => [String(row.vehicle_type || '').trim().toLowerCase(), row]));
   const results = [];
