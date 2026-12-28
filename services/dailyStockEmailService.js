@@ -69,7 +69,7 @@ async function runDailyStockReport() {
     const buffer = await buildLocationStockWorkbook(location);
     const subject = `Daily Stock Report - ${location.location_name} - ${stamp}`;
     const safeLocation = String(location.location_name).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const html = `<div style="font-family:Arial,sans-serif;color:#243247"><h2>UnoTrace Daily Stock Report</h2><p>Dear Customer,</p><p>Please find attached the latest stock position for <strong>${safeLocation}</strong>.</p><p>Regards,<br/>Unostar Value Chain</p><p style="margin-top:16px;color:#6b7280;font-size:12px">${SYSTEM_EMAIL_NOTICE}</p></div>`;
+    const html = `<div style="font-family:Arial,sans-serif;color:#243247"><h2>UnoTrace Daily Stock Report</h2><p>Dear Customer,</p><p>Please find attached the latest stock position for <strong>${safeLocation}</strong>.</p><p>Regards,<br/>Unostar Value Chain</p><p style="margin-top:16px;color:#6b7280;font-size:12px"><span style="display:inline-block;width:16px;height:16px;line-height:16px;text-align:center;border:1px solid #6b7280;border-radius:50%;font-weight:bold;font-family:Arial,sans-serif;margin-right:5px">i</span>${SYSTEM_EMAIL_NOTICE}</p></div>`;
     const [log] = await db.query(
       "INSERT INTO email_log (event_key, template_id, recipients, subject, status, context) VALUES ('daily_stock_report', NULL, ?, ?, 'pending', ?)",
       [recipients.join(','), subject, JSON.stringify({ location_id: location.id, location_name: location.location_name, attachment: filename })]
@@ -79,7 +79,7 @@ async function runDailyStockReport() {
         from: `"${process.env.SMTP_FROM_NAME || 'Unostar Value Chain'}" <${process.env.SMTP_FROM_EMAIL || 'info@unostar.in'}>`,
         to: recipients.join(', '),
         subject,
-        text: `Please find attached the latest stock position for ${location.location_name}.\n\n${SYSTEM_EMAIL_NOTICE}`,
+        text: `Please find attached the latest stock position for ${location.location_name}.\\n\\nℹ️ ${SYSTEM_EMAIL_NOTICE}`,
         html,
         attachments: [{ filename, content: buffer, contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }],
       });
