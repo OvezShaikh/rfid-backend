@@ -4,6 +4,7 @@ const { getScheduleConfig, saveScheduleConfig, runDailyStockReport, buildLocatio
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_ATTACHMENTS = 5;
+const SYSTEM_EMAIL_NOTICE = 'This is a system-generated email by UnoTrace';
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = new Set(['.pdf', '.xlsx', '.xls', '.csv', '.doc', '.docx', '.png', '.jpg', '.jpeg', '.txt']);
 
@@ -71,8 +72,18 @@ exports.sendComposedEmail = async (req, res) => {
       cc: recipients.cc.join(', ') || undefined,
       bcc: recipients.bcc.join(', ') || undefined,
       subject: String(subject).trim(),
-      text: String(body || '').trim(),
-      html: safeHtml(bodyHtml || String(body || '').replace(/\n/g, '<br/>')),
+      text: (() => {
+        const plainBody = String(body || '').trim();
+        return plainBody.endsWith(SYSTEM_EMAIL_NOTICE)
+          ? plainBody.replace(SYSTEM_EMAIL_NOTICE, 'ℹ️ ' + SYSTEM_EMAIL_NOTICE)
+          : plainBody + '\n\nℹ️ ' + SYSTEM_EMAIL_NOTICE;
+      })(),
+      html: (() => {
+        const safeBodyHtml = safeHtml(bodyHtml || String(body || '').replace(/\n/g, '<br/>'));
+        return safeBodyHtml.includes(SYSTEM_EMAIL_NOTICE)
+          ? safeBodyHtml.replace(SYSTEM_EMAIL_NOTICE, 'ℹ️ ' + SYSTEM_EMAIL_NOTICE)
+          : safeBodyHtml + '<p style="margin-top:16px;color:#6b7280;font-size:12px">ℹ️ ' + SYSTEM_EMAIL_NOTICE + '</p>';
+      })(),
       attachments: mailAttachments,
     });
     await db.query("UPDATE email_log SET status='sent', message_id=?, sent_at=NOW() WHERE id=?", [info.messageId || null, log.insertId]);
