@@ -72,11 +72,21 @@ exports.sendComposedEmail = async (req, res) => {
       cc: recipients.cc.join(', ') || undefined,
       bcc: recipients.bcc.join(', ') || undefined,
       subject: String(subject).trim(),
-      text: String(body || '').trim().endsWith(SYSTEM_EMAIL_NOTICE)
-        ? String(body || '').trim()
-        : String(body || '').trim() + '\n\n' + SYSTEM_EMAIL_NOTICE,
-      html: safeHtml(bodyHtml || String(body || '').replace(/\n/g, '<br/>')) +
-        (String(body || '').trim().endsWith(SYSTEM_EMAIL_NOTICE) ? '' : '<p style="margin-top:16px;color:#6b7280;font-size:12px">' + SYSTEM_EMAIL_NOTICE + '</p>'),
+      text: (() => {
+        const plainBody = String(body || '').trim();
+        const noticeText = 'ℹ️ ' + SYSTEM_EMAIL_NOTICE;
+        return plainBody.endsWith(SYSTEM_EMAIL_NOTICE)
+          ? plainBody.slice(0, -SYSTEM_EMAIL_NOTICE.length).trimEnd() + '\n\n' + noticeText
+          : plainBody + '\n\n' + noticeText;
+      })(),
+      html: (() => {
+        const infoNotice = '<p style="margin-top:16px;color:#6b7280;font-size:12px"><span style="display:inline-block;width:16px;height:16px;line-height:16px;text-align:center;border:1px solid #6b7280;border-radius:50%;font-weight:bold;font-family:Arial,sans-serif;margin-right:5px">i</span>' + SYSTEM_EMAIL_NOTICE + '</p>';
+        const safeBodyHtml = safeHtml(bodyHtml || String(body || '').replace(/\n/g, '<br/>'));
+        const noticeIndex = safeBodyHtml.lastIndexOf(SYSTEM_EMAIL_NOTICE);
+        return noticeIndex >= 0
+          ? safeBodyHtml.slice(0, noticeIndex) + infoNotice.replace('<p style="margin-top:16px;color:#6b7280;font-size:12px">', '') .replace('</p>', '') + safeBodyHtml.slice(noticeIndex + SYSTEM_EMAIL_NOTICE.length)
+          : safeBodyHtml + infoNotice;
+      })(),
       attachments: mailAttachments,
     });
     await db.query("UPDATE email_log SET status='sent', message_id=?, sent_at=NOW() WHERE id=?", [info.messageId || null, log.insertId]);
