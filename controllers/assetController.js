@@ -170,30 +170,62 @@ exports.bulkCreateAssets = async (req, res) => {
 // ── READ (list) ──
 exports.getAssets = async (req, res) => {
   try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 10;
+    const parsedPage = Number.parseInt(req.query.page, 10);
+    const parsedLimit = Number.parseInt(req.query.limit, 10);
+    const page = Number.isInteger(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+    const limit = Number.isInteger(parsedLimit) && parsedLimit > 0
+      ? Math.min(parsedLimit, 500)
+      : 10;
     const offset = (page - 1) * limit;
-    const search = req.query.search || '';
+    const search = String(req.query.search || '').trim();
+    const type = String(req.query.type || '').trim();
+    const status = String(req.query.status || '').trim();
+    const availableOnly = String(req.query.availableOnly).toLowerCase() === 'true';
 
-    let query = `
+    // Build the same filters for both the result query and its total count.
+    // availableOnly is an explicit availability constraint and takes
+    // precedence over a conflicting status parameter.
+    const conditions = [];
+    const filterParams = [];
+
+    if (search) {
+      conditions.push('(c.asset_id LIKE ? OR c.rfid_tag_id LIKE ?)');
+      filterParams.push(`%${search}%`, `%${search}%`);
+    }
+
+    if (type) {
+      conditions.push('c.type = ?');
+      filterParams.push(type);
+    }
+
+    if (availableOnly) {
+      conditions.push('c.status = ?');
+      filterParams.push('available');
+    } else if (status) {
+      conditions.push('c.status = ?');
+      filterParams.push(status);
+    }
+
+    const whereClause = conditions.length
+      ? ` WHERE ${conditions.join(' AND ')}`
+      : '';
+
+    const query = `
       SELECT c.*, l.location_name, l.location_code, l.type AS location_type
       FROM components c
       LEFT JOIN locations l ON c.current_location_id = l.id
+      ${whereClause}
+      ORDER BY c.id DESC
+      LIMIT ? OFFSET ?
     `;
-    let countQuery = 'SELECT COUNT(*) as total FROM components';
-    let queryParams = [];
+    const countQuery = `
+      SELECT COUNT(*) AS total
+      FROM components c
+      ${whereClause}
+    `;
 
-    // If there's a search term, search the ENTIRE database
-    if (search) {
-      query += ` WHERE c.asset_id LIKE ? OR c.rfid_tag_id LIKE ?`;
-      countQuery += ` WHERE asset_id LIKE ? OR rfid_tag_id LIKE ?`;
-      queryParams = [`%${search}%`, `%${search}%`];
-    }
-
-    query += ` ORDER BY c.id DESC LIMIT ? OFFSET ?`;
-
-    const [rows] = await db.query(query, [...queryParams, limit, offset]);
-    const [[{ total }]] = await db.query(countQuery, queryParams);
+    const [rows] = await db.query(query, [...filterParams, limit, offset]);
+    const [[{ total }]] = await db.query(countQuery, filterParams);
 
     res.json({ data: rows, total });
   } catch (err) {
