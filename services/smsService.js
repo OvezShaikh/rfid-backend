@@ -100,22 +100,15 @@ const sendSms = async ({ phoneNumber, message, userId, eventKey = null, referenc
   if (body.length > 1600) { const error = new Error('SMS message is too long (maximum 1600 characters).'); error.statusCode = 400; throw error; }
 
   const settings = await getSettings();
-  const initialStatus = settings.mode === 'mock' ? 'simulated' : 'pending';
-  const [insert] = await db.query(
-    'INSERT INTO sms_log (phone_number, message_text, event_key, reference_type, reference_id, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [recipient, body, eventKey, referenceType, referenceId, initialStatus, userId || null]
-  );
-
-  // Mock mode records the notification for local verification only. It never
-  // invokes PowerShell, a COM port, or a GSM modem.
-  if (settings.mode === 'mock') {
-    return {
-      id: insert.insertId,
-      phone_number: recipient,
-      status: 'simulated',
-      message: 'Recorded in mock mode; no SMS was transmitted.'
-    };
+  if (settings.mode !== 'modem' || !settings.modem_port) {
+    const error = new Error('Live SMS is unavailable. Connect and configure the GSM modem before sending. No SMS was sent.');
+    error.statusCode = 503;
+    throw error;
   }
+  const [insert] = await db.query(
+    'INSERT INTO sms_log (phone_number, message_text, event_key, reference_type, reference_id, recipient_key, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [recipient, body, eventKey, referenceType, referenceId, recipient, 'pending', userId || null]
+  );
 
   try {
     const result = await runModemCommand('send', settings, recipient, body);
@@ -130,6 +123,22 @@ const sendSms = async ({ phoneNumber, message, userId, eventKey = null, referenc
 const notifyEvent = async (eventKey, context = {}) => {
   const event = EVENT_CATALOG.find((item) => item.key === eventKey);
   if (!event) return { skipped: true, reason: 'unsupported SMS event' };
+
+  // Keep RFID/DC transactions independent of SMS schema and modem availability.
+  // Until the GSM modem is configured, automated SMS is skipped without creating
+  // simulated or failed delivery-log entries.
+  let settings = null;
+  try {
+    settings = await getSettings();
+  } catch (error) {
+    console.warn('[SMS] automated notification skipped: SMS settings unavailable:', error.message);
+    return { skipped: true, reason: 'SMS settings unavailable' };
+  }
+  if (settings.mode !== 'modem' || !settings.modem_port) {
+    console.info(`[SMS] ${eventKey} skipped: GSM modem is not configured; no SMS was sent`);
+    return { skipped: true, reason: 'GSM modem is not configured' };
+  }
+
   const [templates] = await db.query(
     'SELECT id, body_text FROM sms_templates WHERE event_key = ? AND is_active = 1 LIMIT 1',
     [eventKey]
