@@ -3,6 +3,7 @@ const db = require('../config/db');
 const { transporter } = require('./mailer');
 
 const TZ = 'Asia/Kolkata';
+const SYSTEM_EMAIL_NOTICE = 'This is a system-generated email by UnoTrace';
 
 async function getScheduleConfig() {
   const [rows] = await db.query("SELECT setting_value FROM settings WHERE setting_key = 'daily_stock_email_config' LIMIT 1");
@@ -127,6 +128,7 @@ async function runDailyStockReport() {
             <p style="margin:20px 0 0;line-height:1.6;">Kindly review the attached detailed Excel report and update the relevant registers where manual verification or entry is required. Please bring any stock discrepancies or operational concerns to the attention of the concerned team.</p>
             <p style="margin:22px 0 0;line-height:1.6;">Regards,<br/><strong>UnoTrace – Inventory Management System</strong><br/>Unostar Value Chain Pvt. Ltd.</p>
           </div>
+          <p style="margin:0 28px 18px;color:#64748b;font-size:12px;">ℹ️ ${SYSTEM_EMAIL_NOTICE}</p>
           <div style="padding:13px 28px;background:#f8fafc;border-top:1px solid #e2e8f0;color:#64748b;font-size:11px;">This is an automatically generated daily stock report. Please do not reply to this email.</div>
         </div>
       </div>`;
@@ -151,6 +153,8 @@ async function runDailyStockReport() {
       'Unostar Value Chain Pvt. Ltd.',
       '',
       'This is an automatically generated daily stock report. Please do not reply to this email.',
+      '',
+      'ℹ️ ' + SYSTEM_EMAIL_NOTICE,
     ].join('\n');
     const [log] = await db.query(
       "INSERT INTO email_log (event_key, template_id, recipients, subject, status, context) VALUES ('daily_stock_report', NULL, ?, ?, 'pending', ?)",
