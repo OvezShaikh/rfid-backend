@@ -196,4 +196,38 @@ async function saveMisScheduleConfig(enabled) {
   return getMisScheduleConfig();
 }
 
-module.exports = { getScheduleConfig, saveScheduleConfig, getMisScheduleConfig, saveMisScheduleConfig, buildLocationStockWorkbook, runDailyStockReport };
+
+
+// Independent scheduled operational/MIS report controls. Missing or malformed
+// settings fail closed so a new schedule can never email customers by default.
+const REPORT_SCHEDULE_KEYS = Object.freeze({
+  weekly_operational: 'report_weekly_email_config',
+  weekly_mis: 'mis_weekly_email_config',
+  monthly_operational: 'report_monthly_email_config',
+  monthly_mis: 'mis_monthly_email_config',
+  yearly_operational: 'report_yearly_email_config',
+  yearly_mis: 'mis_yearly_email_config',
+});
+
+async function getReportScheduleConfig(scheduleKey) {
+  const settingKey = REPORT_SCHEDULE_KEYS[scheduleKey];
+  if (!settingKey) throw new Error('Invalid scheduled report key.');
+  const [rows] = await db.query('SELECT setting_value FROM settings WHERE setting_key = ? LIMIT 1', [settingKey]);
+  if (!rows.length) return { enabled: false, time: '00:00', timezone: TZ };
+  try {
+    const saved = JSON.parse(rows[0].setting_value);
+    return { enabled: saved.enabled === true, time: '00:00', timezone: TZ };
+  } catch (_) {
+    return { enabled: false, time: '00:00', timezone: TZ };
+  }
+}
+
+async function saveReportScheduleConfig(scheduleKey, enabled) {
+  const settingKey = REPORT_SCHEDULE_KEYS[scheduleKey];
+  if (!settingKey) throw new Error('Invalid scheduled report key.');
+  const value = JSON.stringify({ enabled: enabled === true, time: '00:00', timezone: TZ });
+  await db.query('INSERT INTO settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)', [settingKey, value]);
+  return getReportScheduleConfig(scheduleKey);
+}
+
+module.exports = { getScheduleConfig, saveScheduleConfig, getMisScheduleConfig, saveMisScheduleConfig, getReportScheduleConfig, saveReportScheduleConfig, buildLocationStockWorkbook, runDailyStockReport };
