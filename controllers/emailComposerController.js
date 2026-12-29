@@ -1,6 +1,6 @@
 const db = require('../config/db');
 const { transporter } = require('../services/mailer');
-const { getScheduleConfig, saveScheduleConfig, getMisScheduleConfig, saveMisScheduleConfig, runDailyStockReport, buildLocationStockWorkbook } = require('../services/dailyStockEmailService');
+const { getScheduleConfig, saveScheduleConfig, getMisScheduleConfig, saveMisScheduleConfig, getReportScheduleConfig, saveReportScheduleConfig, runDailyStockReport, buildLocationStockWorkbook } = require('../services/dailyStockEmailService');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_ATTACHMENTS = 5;
@@ -133,6 +133,23 @@ exports.updateMisSchedule = async (req, res) => {
   if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: 'enabled must be true or false.' });
   try { res.json(await saveMisScheduleConfig(req.body.enabled)); }
   catch (error) { res.status(500).json({ error: 'Failed to save daily MIS email schedule.' }); }
+};
+
+exports.getReportSchedule = async (req, res) => {
+  try { res.json(await getReportScheduleConfig(req.params.scheduleKey)); }
+  catch (error) {
+    const invalid = error.message === 'Invalid scheduled report key.';
+    res.status(invalid ? 400 : 500).json({ error: invalid ? error.message : 'Failed to load scheduled report setting.' });
+  }
+};
+
+exports.updateReportSchedule = async (req, res) => {
+  if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: 'enabled must be true or false.' });
+  try { res.json(await saveReportScheduleConfig(req.params.scheduleKey, req.body.enabled)); }
+  catch (error) {
+    const invalid = error.message === 'Invalid scheduled report key.';
+    res.status(invalid ? 400 : 500).json({ error: invalid ? error.message : 'Failed to save scheduled report setting.' });
+  }
 };
 
 exports.sendStockReportNow = async (_req, res) => {
