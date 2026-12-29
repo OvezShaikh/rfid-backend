@@ -7,12 +7,12 @@ const SYSTEM_EMAIL_NOTICE = 'This is a system-generated email by UnoTrace';
 
 async function getScheduleConfig() {
   const [rows] = await db.query("SELECT setting_value FROM settings WHERE setting_key = 'daily_stock_email_config' LIMIT 1");
-  if (!rows.length) return { enabled: false, time: '00:00', timezone: TZ };
+  if (!rows.length) return { enabled: true, time: '00:00', timezone: TZ };
   try {
     const saved = JSON.parse(rows[0].setting_value);
     return { enabled: saved.enabled === true, time: '00:00', timezone: TZ };
   } catch (_) {
-    return { enabled: false, time: '00:00', timezone: TZ };
+    return { enabled: true, time: '00:00', timezone: TZ };
   }
 }
 
@@ -179,4 +179,21 @@ async function runDailyStockReport() {
   return { locations_processed: locations.length, sent: results.filter(row => row.sent).length, skipped: results.filter(row => row.skipped).length, failed: results.filter(row => row.sent === false).length, results };
 }
 
-module.exports = { getScheduleConfig, saveScheduleConfig, buildLocationStockWorkbook, runDailyStockReport };
+async function getMisScheduleConfig() {
+  const [rows] = await db.query("SELECT setting_value FROM settings WHERE setting_key = 'daily_mis_email_config' LIMIT 1");
+  if (!rows.length) return { enabled: true, time: '00:00', timezone: TZ };
+  try {
+    const saved = JSON.parse(rows[0].setting_value);
+    return { enabled: saved.enabled === true, time: '00:00', timezone: TZ };
+  } catch (_) {
+    return { enabled: false, time: '00:00', timezone: TZ };
+  }
+}
+
+async function saveMisScheduleConfig(enabled) {
+  const value = JSON.stringify({ enabled: enabled === true, time: '00:00', timezone: TZ });
+  await db.query("INSERT INTO settings (setting_key, setting_value) VALUES ('daily_mis_email_config', ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)", [value]);
+  return getMisScheduleConfig();
+}
+
+module.exports = { getScheduleConfig, saveScheduleConfig, getMisScheduleConfig, saveMisScheduleConfig, buildLocationStockWorkbook, runDailyStockReport };

@@ -1,6 +1,6 @@
 const db = require('../config/db');
 const { transporter } = require('../services/mailer');
-const { getScheduleConfig, saveScheduleConfig, runDailyStockReport, buildLocationStockWorkbook } = require('../services/dailyStockEmailService');
+const { getScheduleConfig, saveScheduleConfig, getMisScheduleConfig, saveMisScheduleConfig, runDailyStockReport, buildLocationStockWorkbook } = require('../services/dailyStockEmailService');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_ATTACHMENTS = 5;
@@ -122,6 +122,17 @@ exports.updateStockSchedule = async (req, res) => {
   if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: 'enabled must be true or false.' });
   try { res.json(await saveScheduleConfig(req.body.enabled)); }
   catch (error) { res.status(500).json({ error: 'Failed to save stock email schedule.' }); }
+};
+
+exports.getMisSchedule = async (_req, res) => {
+  try { res.json(await getMisScheduleConfig()); }
+  catch (error) { res.status(500).json({ error: 'Failed to load daily MIS email schedule.' }); }
+};
+
+exports.updateMisSchedule = async (req, res) => {
+  if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: 'enabled must be true or false.' });
+  try { res.json(await saveMisScheduleConfig(req.body.enabled)); }
+  catch (error) { res.status(500).json({ error: 'Failed to save daily MIS email schedule.' }); }
 };
 
 exports.sendStockReportNow = async (_req, res) => {

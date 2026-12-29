@@ -5,7 +5,7 @@ const { aggregate } = require('./reportAggregator');
 const { renderReportPdf } = require('./reportPdf');
 const emailTrigger = require('./emailTrigger');
 const { runMisReport } = require('./misReportService');
-const { getScheduleConfig, runDailyStockReport } = require('./dailyStockEmailService');
+const { getScheduleConfig, getMisScheduleConfig, runDailyStockReport } = require('./dailyStockEmailService');
 
 const TZ = 'Asia/Kolkata';
 const EVENT_KEY = { week: 'report_weekly', month: 'report_monthly', year: 'report_yearly' };
@@ -71,8 +71,17 @@ async function runMidnightReports() {
   const previousDay = new Date(today);
   previousDay.setUTCDate(previousDay.getUTCDate() - 1);
 
-  // Daily MIS always covers the previous completed IST calendar day.
-  await runScheduledTask('daily MIS', () => runMisReport('daily', previousDay));
+  // Daily MIS is controlled by its independent admin setting.
+  try {
+    const misConfig = await getMisScheduleConfig();
+    if (misConfig.enabled) {
+      await runScheduledTask('daily MIS', () => runMisReport('daily', previousDay));
+    } else {
+      console.log('[daily-mis] daily automation is paused; no report sent.');
+    }
+  } catch (err) {
+    console.error('[daily-mis] could not read schedule setting:', err.message);
+  }
 
   if (isMonday) {
     const previousWeek = new Date(today);

@@ -19,6 +19,8 @@ router.post('/email-settings/send', emailController.sendReport);
 router.get('/email-stock/schedule', adminsOnly, emailComposerController.getStockSchedule);
 router.get('/email-stock/workbook/:locationId', adminsOnly, emailComposerController.downloadLocationStockWorkbook);
 router.put('/email-stock/schedule', adminsOnly, emailComposerController.updateStockSchedule);
+router.get('/email-mis/schedule', adminsOnly, emailComposerController.getMisSchedule);
+router.put('/email-mis/schedule', adminsOnly, emailComposerController.updateMisSchedule);
 router.post('/email-stock/send-now', adminsOnly, emailComposerController.sendStockReportNow);
 
 // Existing group management.
