@@ -5,7 +5,7 @@ const { aggregate } = require('./reportAggregator');
 const { renderReportPdf } = require('./reportPdf');
 const emailTrigger = require('./emailTrigger');
 const { runMisReport } = require('./misReportService');
-const { getScheduleConfig, getMisScheduleConfig, runDailyStockReport } = require('./dailyStockEmailService');
+const { getScheduleConfig, getMisScheduleConfig, getReportScheduleConfig, runDailyStockReport } = require('./dailyStockEmailService');
 
 const TZ = 'Asia/Kolkata';
 const EVENT_KEY = { week: 'report_weekly', month: 'report_monthly', year: 'report_yearly' };
@@ -83,21 +83,36 @@ async function runMidnightReports() {
     console.error('[daily-mis] could not read schedule setting:', err.message);
   }
 
+  // Each periodic report has its own switch. A missing setting, malformed
+  // value, or database read failure skips that report (fail closed).
+  const runIfEnabled = async (scheduleKey, label, task) => {
+    try {
+      const config = await getReportScheduleConfig(scheduleKey);
+      if (!config.enabled) {
+        console.log(`[scheduled-report] ${label} automation is paused; no report sent.`);
+        return;
+      }
+      await runScheduledTask(label, task);
+    } catch (err) {
+      console.error(`[scheduled-report] ${label} setting unavailable; skipped for safety:`, err.message);
+    }
+  };
+
   if (isMonday) {
     const previousWeek = new Date(today);
     previousWeek.setUTCDate(previousWeek.getUTCDate() - 7);
-    await runScheduledTask('weekly operational', () => runReport('week', previousWeek));
-    await runScheduledTask('weekly MIS', () => runMisReport('week', previousWeek));
+    await runIfEnabled('weekly_operational', 'weekly operational', () => runReport('week', previousWeek));
+    await runIfEnabled('weekly_mis', 'weekly MIS', () => runMisReport('week', previousWeek));
   }
 
   if (isFirstOfMonth) {
-    await runScheduledTask('monthly operational', () => runReport('month', previousDay));
-    await runScheduledTask('monthly MIS', () => runMisReport('month', previousDay));
+    await runIfEnabled('monthly_operational', 'monthly operational', () => runReport('month', previousDay));
+    await runIfEnabled('monthly_mis', 'monthly MIS', () => runMisReport('month', previousDay));
   }
 
   if (isNewYear) {
-    await runScheduledTask('yearly operational', () => runReport('year', previousDay));
-    await runScheduledTask('yearly MIS', () => runMisReport('year', previousDay));
+    await runIfEnabled('yearly_operational', 'yearly operational', () => runReport('year', previousDay));
+    await runIfEnabled('yearly_mis', 'yearly MIS', () => runMisReport('year', previousDay));
   }
 }
 
