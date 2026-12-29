@@ -22,6 +22,8 @@ router.put('/email-stock/schedule', adminsOnly, emailComposerController.updateSt
 router.get('/email-mis/schedule', adminsOnly, emailComposerController.getMisSchedule);
 router.put('/email-mis/schedule', adminsOnly, emailComposerController.updateMisSchedule);
 router.post('/email-stock/send-now', adminsOnly, emailComposerController.sendStockReportNow);
+router.get('/email-report-schedules/:scheduleKey', adminsOnly, emailComposerController.getReportSchedule);
+router.put('/email-report-schedules/:scheduleKey', adminsOnly, emailComposerController.updateReportSchedule);
 
 // Existing group management.
 router.get('/email-groups', emailGroupController.list);
